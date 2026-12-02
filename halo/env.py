@@ -123,6 +123,16 @@ def weight_sync_gather_ahead() -> int:
     return env_non_negative_int("HALO_WEIGHT_SYNC_GATHER_AHEAD", 1)
 
 
+def sft_compact_head_enabled() -> bool:
+    """Project and score only supervised (``labels != -100``) SFT positions in 4096-row tiles."""
+    return env_flag("HALO_SFT_COMPACT_HEAD", default=True)
+
+
+def fused_qk_rope_enabled() -> bool:
+    """Fuse per-head Q/K RMSNorm and rotate-half RoPE into one Triton pass where declared."""
+    return env_flag("HALO_FUSED_QK_ROPE", default=True)
+
+
 def watchdog_bounded_seconds() -> float:
     """Longest a rank may block in one rollout call, since every peer waits at the next collective."""
     return nccl_timeout().total_seconds() * WATCHDOG_WARN_FRACTION

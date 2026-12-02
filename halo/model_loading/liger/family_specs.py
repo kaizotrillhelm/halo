@@ -42,6 +42,8 @@ class LigerFamilySpec:
     glu_mlp: tuple[str, ...] = ()
     # `*ForCausalLM` classes whose forward the generic fused loss reproduces exactly.
     causal_lm: tuple[str, ...] = ()
+    # Attention classes whose per-head Q/K Llama-mode RMSNorm + rotate-half RoPE fuse into one Triton pass.
+    qk_rope_attn: tuple[str, ...] = ()
     # The head casts its logits to fp32, which a forward with no labels keeps: a log-softmax over them runs in that dtype.
     fp32_logits: bool = False
     # The head adds the router aux loss after the projection the fused loss replaces, so the fused forward refuses
@@ -70,7 +72,8 @@ class LigerFamilySpec:
         # The remote patch runs only on a module defining every identifying class, which is what lets
         # a revision that renamed one be reported rather than fail its model load.
         unidentified = sorted(
-            set(self.rms_norm + self.gated_rms_norm + self.glu_mlp + self.causal_lm) - set(self.remote_classes)
+            set(self.rms_norm + self.gated_rms_norm + self.glu_mlp + self.causal_lm + self.qk_rope_attn)
+            - set(self.remote_classes)
         )
         if self.remote_classes and unidentified:
             raise ValueError(
@@ -107,7 +110,8 @@ class LigerFamilySpec:
                 )
         # A role upstream also claims is caught at patch time, on the class upstream replaced.
         if self.delegates_to_upstream and not (
-            self.modeling_module and (self.rms_norm or self.gated_rms_norm or self.glu_mlp or self.causal_lm)
+            self.modeling_module
+            and (self.rms_norm or self.gated_rms_norm or self.glu_mlp or self.causal_lm or self.qk_rope_attn)
         ):
             raise ValueError(
                 f"LigerFamilySpec for {self.model_types} delegates to upstream Liger but adds no role "
@@ -234,13 +238,25 @@ LIGER_FAMILY_SPECS: tuple[LigerFamilySpec, ...] = (
         causal_lm=("Qwen4ExpForCausalLM",),
         router_aux_loss_in_head=True,
     ),
+    # Qwen3 dense: torch's fused RMSNorm, the 2D fused SwiGLU, and fused per-head Q/K RMSNorm + RoPE.
+    LigerFamilySpec(
+        model_types=("qwen3",),
+        modeling_module="transformers.models.qwen3.modeling_qwen3",
+        rms_norm=("Qwen3RMSNorm",),
+        rms_norm_kernel="native",
+        glu_mlp=("Qwen3MLP",),
+        qk_rope_attn=("Qwen3Attention",),
+        delegates_to_upstream=True,
+        upstream_off=("rms_norm", "swiglu"),
+    ),
     # Qwen3 MoE: upstream owns every role but the norms, which take torch's fused kernel in the llama mode
-    # (a launch-bound kernel at these shapes, cheaper per call than LigerRMSNorm).
+    # (a launch-bound kernel at these shapes, cheaper per call than LigerRMSNorm), and the fused Q/K norm + RoPE.
     LigerFamilySpec(
         model_types=("qwen3_moe",),
         modeling_module="transformers.models.qwen3_moe.modeling_qwen3_moe",
         rms_norm=("Qwen3MoeRMSNorm",),
         rms_norm_kernel="native",
+        qk_rope_attn=("Qwen3MoeAttention",),
         delegates_to_upstream=True,
         upstream_off=("rms_norm",),
     ),

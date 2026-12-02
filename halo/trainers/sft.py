@@ -3,27 +3,46 @@ metrics, folded across the world once per log."""
 
 import inspect
 import logging
+import sys
+from collections.abc import Callable
 from functools import cached_property
 from typing import ClassVar
 
 import datasets
 import torch
+from torch import nn
 from transformers import Trainer
+from transformers.modeling_outputs import CausalLMOutputWithPast, MoeCausalLMOutputWithPast
 from trl import SFTTrainer
+from trl.models.utils import _ForwardRedirection
 from trl.trainer.utils import entropy_from_logits
 
 from halo.distributed.context_parallel.sequence_chunks import cp_local_targets, cp_shift_against_full_labels
+from halo.env import sft_compact_head_enabled
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
+from halo.model_loading.liger.cross_entropy import CompactedHeadMetrics, compacted_head_loss_and_metrics
+from halo.model_loading.parallel.peft_setup import peft_bf16_autocast
 from halo.model_loading.tokenizer_setup import resolve_tokenizer
 from halo.models.attention.tree_plan import TREE_ATTENTION_KEY
-from halo.models.introspection.unwrapping import base_transformers_model
+from halo.models.head_transform import resolve_head_transform
+from halo.models.introspection.config_access import get_config_field
+from halo.models.introspection.module_tree import hidden_state_backbone
+from halo.models.introspection.unwrapping import base_transformers_model, find_peft_model
 from halo.models.moe.balancing import expert_load_token_weights
-from halo.models.moe.config_fields import require_router_aux_loss_coef
+from halo.models.moe.config_fields import (
+    require_router_aux_loss_coef,
+    resolve_active_router_aux_loss_coef,
+    resolve_expert_count,
+    resolve_router_topk,
+)
 from halo.models.mtp.acceptance import MTP_ACCEPTANCE_GREEDY, MTP_ACCEPTANCE_TV, MTP_SCORED_POSITIONS, MTP_TOP1
+from halo.models.mtp.head import find_mtp_head
 from halo.runtime.ranks import is_global_main_process
 from halo.trainers.construction.ctor_slots import get_ctor_arg, get_ctor_config, resolve_ctor_positions
 from halo.trainers.construction.trainer_rules import reject_cp_packed_collator, reject_multi_document_collator
 from halo.trainers.distributed_trainer import DistributedTrainerMixin
+from halo.trainers.head_projection import resolve_output_embedding
+from halo.trainers.hidden_state_forward import ProjectedModel, reject_backbone_without_image_inputs
 from halo.trainers.metrics.world_metrics import WorldMetrics
 
 logger = logging.getLogger(__name__)
@@ -76,7 +95,11 @@ def _record_loss_metrics(
     """No collective and no host read. ``cp_shard`` is ``(cp_rank, cp_size)`` when the forward covers its chunk alone;
     a non-final rank's last position then predicts the next chunk's first token, as in the loss."""
     logits = getattr(outputs, "logits", None)
-    if labels is not None and logits is not None:
+    compacted: CompactedHeadMetrics | None = getattr(outputs, "_sft_head_metrics", None)
+    if compacted is not None:
+        metrics.fraction("mean_token_accuracy", compacted.correct, compacted.tokens)
+        metrics.fraction("entropy", compacted.entropy_sum, compacted.tokens)
+    elif labels is not None and logits is not None:
         if cp_shard is not None:
             shift_logits, shift_labels = cp_shift_against_full_labels(logits, labels, *cp_shard)
         else:
@@ -164,6 +187,8 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
         if cp_shard is not None:
             # No num_items_in_batch: per-token loss scaling is wrong under CP.
             loss, outputs = Trainer.compute_loss(self, model, inputs, return_outputs=True)
+        elif self._can_compact_sft_head(model, inputs, labels, prediction_loss_only):
+            loss, outputs = self._compacted_sft_compute_loss(model, inputs, labels, num_items_in_batch)
         else:
             self._add_trl_forward_inputs(inputs, prediction_loss_only)
             tree_plan = inputs.get(TREE_ATTENTION_KEY)
@@ -177,6 +202,188 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
             self._loss_metrics["train" if training else "eval"], outputs, inputs, labels, cp_shard, training=training
         )
         return (loss, outputs) if return_outputs else loss
+
+    def _sft_projected_model(self, model: nn.Module) -> tuple[ProjectedModel, Callable | None] | None:
+        """Cached ``(ProjectedModel, load_balancing_loss_func)`` where the hidden-state head reproduces ``model``."""
+        base = base_transformers_model(model)
+        cache = getattr(self, "_sft_projected_cache", None)
+        if cache is None:
+            cache = self._sft_projected_cache = {}
+        key = id(base)
+        if key not in cache:
+            peft_model = find_peft_model(model)
+            prompt_learning = peft_model is not None and any(
+                getattr(cfg, "is_prompt_learning", False) for cfg in getattr(peft_model, "peft_config", {}).values()
+            )
+            resolved: tuple[ProjectedModel, Callable | None] | None = None
+            if not prompt_learning:
+                try:
+                    reject_backbone_without_image_inputs(model)
+                    transform = resolve_head_transform(base)
+                    projected = ProjectedModel(
+                        hidden_state_backbone(model), resolve_output_embedding(model, transform)
+                    )
+                    if (
+                        isinstance(projected.head.linear, nn.Linear)
+                        and type(projected.head.linear).forward is nn.Linear.forward
+                    ):
+                        mod = sys.modules.get(type(base).__module__)
+                        resolved = (projected, getattr(mod, "load_balancing_loss_func", None))
+                except (TypeError, ValueError):
+                    resolved = None
+            cache[key] = resolved
+        return cache[key]
+
+    def _can_compact_sft_head(
+        self, model: nn.Module, inputs: dict, labels: torch.Tensor | None, prediction_loss_only: bool | None
+    ) -> bool:
+        if not sft_compact_head_enabled() or not self.args.use_liger_kernel:
+            return False
+        if labels is None or not labels.is_cuda or labels.size(1) < 2 or "shift_labels" in inputs:
+            return False
+        if self.LOSS_READS_LOGITS or self._pp_runner is not None or self.parallelism_config.is_tp_mode:
+            return False
+        if (
+            self.compute_loss_func is not None
+            or self.label_smoother is not None
+            or getattr(self.args, "loss_type", "nll") != "nll"
+        ):
+            return False
+        skip_logits = (
+            self.model.training
+            or self.args.prediction_loss_only
+            or (
+                self.compute_metrics is None
+                and self.preprocess_logits_for_metrics is None
+                and prediction_loss_only is not False
+            )
+        )
+        if not skip_logits:
+            return False
+        base = base_transformers_model(model)
+        if find_mtp_head(base) is not None or (get_config_field(base.config, "mtp_loss_scaling_factor") or 0) > 0:
+            return False
+        resolved = self._sft_projected_model(model)
+        if resolved is None:
+            return False
+        wants_router = (
+            self.aux_loss_enabled
+            or bool(get_config_field(base.config, "output_router_logits", False))
+            or resolve_active_router_aux_loss_coef(base) > 0
+        )
+        return not (
+            wants_router
+            and (
+                resolved[1] is None or resolve_expert_count(base.config) <= 0 or resolve_router_topk(base.config) <= 0
+            )
+        )
+
+    def _compacted_sft_compute_loss(
+        self, model: nn.Module, inputs: dict, labels: torch.Tensor, num_items_in_batch
+    ) -> tuple[torch.Tensor, CausalLMOutputWithPast]:
+        projected, aux_fn = self._sft_projected_model(model)
+        base = base_transformers_model(model)
+        wants_router = (
+            self.aux_loss_enabled
+            or bool(get_config_field(base.config, "output_router_logits", False))
+            or resolve_active_router_aux_loss_coef(base) > 0
+        )
+        backbone_inputs = {
+            k: v
+            for k, v in inputs.items()
+            if k not in ("labels", "skip_logits", "return_token_accuracy", "use_token_scaling", "num_items_in_batch")
+        }
+        if wants_router:
+            backbone_inputs["output_router_logits"] = True
+
+        shift_labels_flat = labels[:, 1:].reshape(-1)
+        positions = (shift_labels_flat != LABEL_IGNORE_INDEX).nonzero().squeeze(-1)
+
+        use_num_items = self.model_accepts_loss_kwargs and num_items_in_batch is not None
+        if use_num_items:
+            denom = (
+                num_items_in_batch.to(device=labels.device, dtype=torch.float32)
+                if torch.is_tensor(num_items_in_batch)
+                else torch.tensor(float(num_items_in_batch), device=labels.device, dtype=torch.float32)
+            )
+            hf_scale = 1.0
+            if self.args.average_tokens_across_devices:
+                hf_scale = float(
+                    self.args.n_gpu
+                    if self.args.n_gpu > 1
+                    else self.accelerator.num_processes // self.get_tp_size()
+                )
+            loss_factor = torch.tensor(hf_scale, device=labels.device, dtype=torch.float32) / denom
+        else:
+            loss_factor = torch.tensor(1.0 / max(positions.numel(), 1), device=labels.device, dtype=torch.float32)
+
+        unwrapped = self.accelerator.unwrap_model(model)
+        peft_cast = getattr(self, "_peft_has_been_casted_to_bf16", False)
+        training = self.model.training
+        attention_mask = inputs.get("attention_mask")
+
+        def _forward_compacted(**fwd_inputs):
+            with peft_bf16_autocast(peft_cast, self.accelerator.device):
+                backbone_out = projected.backbone(**{**fwd_inputs, "use_cache": False})
+                hidden = backbone_out.last_hidden_state
+                projector = projected.head.projector()
+                head_inps = projector.head_inputs(hidden, dropout=training)
+                offset = hidden.size(1) - labels.size(1)
+                shifted_inps = [inp[:, offset:-1, :].reshape(-1, inp.size(-1)) for inp in head_inps]
+                if positions.numel() == 0:
+                    zero_pos = positions.new_zeros(1)
+                    dummy = projector.project(*(inp.index_select(0, zero_pos) for inp in shifted_inps))
+                    ce_loss = dummy.float().sum() * 0.0
+                    head_metrics = CompactedHeadMetrics(
+                        correct=positions.new_zeros((), dtype=torch.long),
+                        tokens=positions.new_zeros((), dtype=torch.long),
+                        entropy_sum=hidden.new_zeros((), dtype=torch.float32),
+                    )
+                else:
+                    active_inps = [inp.index_select(0, positions) for inp in shifted_inps]
+                    active_targets = shift_labels_flat.index_select(0, positions)
+                    adapter_tuples = tuple(
+                        (dropped, ad.lora_a, ad.lora_b, ad.lora_b_bias, ad.scaling)
+                        for ad, dropped in zip(projector.adapters, active_inps[1:], strict=True)
+                    )
+                    ce_loss, head_metrics = compacted_head_loss_and_metrics(
+                        active_inps[0],
+                        active_targets,
+                        projector.weight,
+                        projector.bias,
+                        projector.transform,
+                        loss_factor,
+                        adapters=adapter_tuples,
+                    )
+
+                if wants_router:
+                    router_logits = getattr(backbone_out, "router_logits", None)
+                    aux_loss = aux_fn(
+                        router_logits,
+                        resolve_expert_count(base.config),
+                        resolve_router_topk(base.config),
+                        attention_mask,
+                    )
+                    if use_num_items:
+                        weighted = require_router_aux_loss_coef(base.config) * aux_loss.to(ce_loss.dtype)
+                        target = weighted / self.current_gradient_accumulation_steps if model.training else weighted
+                        total_loss = ce_loss + target
+                    else:
+                        coef = resolve_active_router_aux_loss_coef(base)
+                        total_loss = ce_loss + coef * aux_loss.to(ce_loss.dtype) if coef > 0 else ce_loss
+                    out = MoeCausalLMOutputWithPast(loss=total_loss, aux_loss=aux_loss, router_logits=router_logits)
+                else:
+                    out = CausalLMOutputWithPast(loss=ce_loss)
+                object.__setattr__(out, "_sft_head_metrics", head_metrics)
+                return out
+
+        redirection = getattr(self, "_forward_redirection", None)
+        if redirection is None:
+            redirection = self._forward_redirection = _ForwardRedirection()
+        tree_plan = inputs.get(TREE_ATTENTION_KEY)
+        with expert_load_token_weights(None if tree_plan is None else tree_plan["leaf_count"]):
+            outputs = redirection(model, unwrapped, _forward_compacted, **backbone_inputs)
+        return outputs["loss"], outputs
 
     def _add_trl_forward_inputs(self, inputs, prediction_loss_only: bool | None) -> None:
         """The forward inputs ``SFTTrainer.compute_loss`` adds: router logits where TRL weighs the aux loss and, under
