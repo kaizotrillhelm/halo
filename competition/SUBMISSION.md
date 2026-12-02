@@ -19,7 +19,9 @@ In `halo/data/preprocessed/prepare_dataset_tool.py`, single-process `load_input_
 
 ## Result
 
-Pending 3-repeat `compare.py run nemotron-3.5-lightning-data-processing-cpu16` measurement on 16 pinned CPUs (`final_review: false`).
+Throughput rose from 1,745.7 to 15,121.7 rows/s (`8.6620x`, `+766.20%`) over the 100,000-row `HuggingFaceFW/fineweb-edu` (`sample-10BT`) sample on 16 pinned CPUs (AMD Ryzen 9 5900XT 16-Core, 0 GPUs). Each side ran 3 interleaved cold repeats after 1 discarded warm-up at `max_length: 4096` with `bfd` packing, and `inputs`, `batch_digests`, `cold_launches`, and `whole_launch` all passed.
+
+- `whole sample`: `1745.7 -> 15121.7 rows/s` (`75.4 -> 25.4 s` whole launch, `50.7 s` saved in clock)
 
 ## How to reproduce
 
