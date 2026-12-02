@@ -19,9 +19,9 @@ In `halo/data/preprocessed/prepare_dataset_tool.py`, single-process `load_input_
 
 ## Result
 
-Throughput rose from 1,745.7 to 15,121.7 rows/s (`8.6620x`, `+766.20%`) over the 100,000-row `HuggingFaceFW/fineweb-edu` (`sample-10BT`) sample on 16 pinned CPUs (AMD Ryzen 9 5900XT 16-Core, 0 GPUs). Each side ran 3 interleaved cold repeats after 1 discarded warm-up at `max_length: 4096` with `bfd` packing, and `inputs`, `batch_digests`, `cold_launches`, and `whole_launch` all passed.
+Throughput rose from 3,959.9 to 19,727.8 rows/s (`4.9819x`, `+398.19%`) over the `HuggingFaceFW/fineweb-edu` (`sample-10BT`) sample on 16 pinned CPUs of an `H200` node. Each side ran 3 interleaved cold repeats after 1 discarded warm-up, and `inputs`, `batch_digests`, `cold_launches`, and `whole_launch` all passed.
 
-- `whole sample`: `1745.7 -> 15121.7 rows/s` (`75.4 -> 25.4 s` whole launch, `50.7 s` saved in clock)
+- `whole sample`: `3959.9 -> 19727.8 rows/s` (`41.1 -> 21.5 s` whole launch, `20.2 s` saved in clock)
 
 ## How to reproduce
 
@@ -29,7 +29,7 @@ Throughput rose from 1,745.7 to 15,121.7 rows/s (`8.6620x`, `+766.20%`) over the
 python scripts/benchmarks/reference/compare.py measure nemotron-3.5-lightning-data-processing-cpu16
 ```
 
-Runs on 16 pinned CPUs inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` in 1 minute (0 GPUs).
+Runs on 16 pinned CPUs of a 1-GPU `H200` node inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` in 2 minutes from a cold cache.
 
 ## What it builds on
 
