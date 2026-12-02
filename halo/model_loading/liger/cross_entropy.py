@@ -18,7 +18,7 @@ from transformers.loss import loss_utils
 from trl.trainer.utils import entropy_from_logits
 
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX, chunked_token_sum, cross_entropy_sum, logit_chunk_rows
-from halo.kernels.sft_head import fused_bf16_ce_metrics_bwd
+from halo.kernels.sft_head import fused_bf16_ce_metrics_bwd, scale_saved_grad_inplace
 from halo.models.head_transform import HeadTransform, resolve_head_transform, resolve_head_transform_spec
 from halo.models.introspection.config_access import get_config_field
 from halo.models.introspection.unwrapping import base_transformers_model
@@ -321,8 +321,8 @@ def head_token_ce_sum(model: nn.Module, *, fused: bool) -> Callable[..., torch.T
     return score
 
 
-# A 4096-row tile saturates Hopper/Blackwell Tensor Cores on [M, H] @ [H, V] while bounding transient fp32 logits.
-SFT_HEAD_TILE_ROWS = 4096
+# A 512-row tile saturates Tensor Cores on [M, H] @ [H, V] (18+ waves on H200) while capping bf16 logits at ~150 MB.
+SFT_HEAD_TILE_ROWS = 512
 
 
 @dataclass(frozen=True)
@@ -332,12 +332,6 @@ class CompactedHeadMetrics:
     correct: torch.Tensor
     tokens: torch.Tensor
     entropy_sum: torch.Tensor
-
-
-def _scale_saved_grad(grad: torch.Tensor | None, grad_loss: torch.Tensor) -> torch.Tensor | None:
-    if grad is None:
-        return None
-    return (grad.float() * grad_loss.float()).to(grad.dtype)
 
 
 class _TiledCompactedHeadCE(torch.autograd.Function):
@@ -421,8 +415,9 @@ class _TiledCompactedHeadCE(torch.autograd.Function):
                         d_scaled[start:end].copy_((grad_c @ w_c).to(d_scaled.dtype))
                 if need_d_weight:
                     if d_weight is None:
-                        d_weight = torch.zeros(weight.shape, device=weight.device, dtype=compute_dtype)
-                    d_weight.addmm_(grad_c.t(), h_c)
+                        d_weight = torch.mm(grad_c.t(), h_c)
+                    else:
+                        d_weight.addmm_(grad_c.t(), h_c)
             del raw, grad_c
 
         d_weight_out = None if d_weight is None else d_weight.to(weight.dtype)
@@ -435,10 +430,10 @@ class _TiledCompactedHeadCE(torch.autograd.Function):
     def backward(ctx, grad_loss: torch.Tensor, _grad_corr, _grad_ent):
         d_scaled, d_weight, d_bias = ctx.saved_tensors
         return (
-            _scale_saved_grad(d_scaled, grad_loss),
+            scale_saved_grad_inplace(d_scaled, grad_loss),
             None,
-            _scale_saved_grad(d_weight, grad_loss),
-            _scale_saved_grad(d_bias, grad_loss),
+            scale_saved_grad_inplace(d_weight, grad_loss),
+            scale_saved_grad_inplace(d_bias, grad_loss),
             None,
             None,
             None,
@@ -480,9 +475,7 @@ class _TiledGeneralHeadCE(torch.autograd.Function):
         corr_sum = torch.zeros((), device=scaled.device, dtype=torch.long)
         ent_sum = torch.zeros((), device=scaled.device, dtype=torch.float32)
 
-        grads: list[torch.Tensor | None] = [
-            torch.zeros_like(t) if t.requires_grad else None for t in tensors
-        ]
+        grads: list[torch.Tensor | None] = [torch.zeros_like(t) if t.requires_grad else None for t in tensors]
         any_grad = any(t.requires_grad for t in tensors)
 
         for start in range(0, n_rows, tile_rows):
@@ -552,7 +545,7 @@ class _TiledGeneralHeadCE(torch.autograd.Function):
     def backward(ctx, grad_loss: torch.Tensor, _grad_corr, _grad_ent):
         out: list[torch.Tensor | None] = [None] * ctx.num_tensors
         for slot, saved in zip(ctx.grad_slots, ctx.saved_tensors, strict=True):
-            out[slot] = _scale_saved_grad(saved, grad_loss)
+            out[slot] = scale_saved_grad_inplace(saved, grad_loss)
         return None, None, None, None, None, None, None, *out
 
 

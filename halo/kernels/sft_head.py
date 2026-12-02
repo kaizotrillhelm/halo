@@ -57,13 +57,13 @@ def _fused_bf16_ce_metrics_bwd_kernel(
             z = tanh(z / softcap) * softcap
         z_masked = tl.where(mask, z, -float("inf"))
 
-        tile_max, tile_rel = tl.max(z_masked, axis=0, return_indices=True)
+        tile_max = tl.max(z_masked, axis=0)
         if tile_max > m_max:
             alpha = 0.0 if m_max == -float("inf") else tl.exp(m_max - tile_max)
             sum_exp = sum_exp * alpha
             sum_z_exp = sum_z_exp * alpha
             m_max = tile_max
-            best_col = off + tile_rel.to(tl.int64)
+            best_col = tl.min(tl.where(z_masked == tile_max, cols, vocab_size), axis=0).to(tl.int64)
 
         p_unnorm = tl.where(mask, tl.exp(z_masked - m_max), 0.0)
         sum_exp += tl.sum(p_unnorm, axis=0)
@@ -136,3 +136,38 @@ def fused_bf16_ce_metrics_bwd(
         num_warps=num_warps,
     )
     return loss_1d.sum() * factor_fp32.squeeze(0), corr_1d.sum(dtype=torch.long), ent_1d.sum()
+
+
+@triton.jit(do_not_specialize=["n_elements"])
+def _scale_if_not_one_kernel(
+    x_ptr,
+    scale_ptr,
+    n_elements,
+    BLOCK: tl.constexpr,
+):
+    scale = tl.load(scale_ptr).to(tl.float32)
+    if scale == 1.0:
+        return
+    pid = tl.program_id(0).to(tl.int64)
+    offs = pid * BLOCK + tl.arange(0, BLOCK)
+    mask = offs < n_elements
+    vals = tl.load(x_ptr + offs, mask=mask, other=0.0).to(tl.float32)
+    tl.store(x_ptr + offs, vals * scale, mask=mask)
+
+
+def scale_saved_grad_inplace(grad: torch.Tensor | None, grad_loss: torch.Tensor) -> torch.Tensor | None:
+    """Scale ``grad`` in place by ``grad_loss``; when ``grad_loss == 1`` on CUDA, touches zero HBM bytes."""
+    if grad is None:
+        return None
+    if not grad.is_cuda or not grad.is_contiguous():
+        return (grad.float() * grad_loss.float()).to(grad.dtype)
+    n_elements = grad.numel()
+    if n_elements == 0:
+        return grad
+    scale_f32 = grad_loss.reshape(1)
+    if scale_f32.dtype != torch.float32:
+        scale_f32 = scale_f32.to(dtype=torch.float32)
+    block = 1024
+    grid = (triton.cdiv(n_elements, block),)
+    _scale_if_not_one_kernel[grid](grad, scale_f32, n_elements, BLOCK=block, num_warps=4)
+    return grad

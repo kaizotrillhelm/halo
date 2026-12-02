@@ -15,7 +15,7 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
-In `halo/trainers/sft.py`, `halo/model_loading/liger/cross_entropy.py`, and `halo/kernels/sft_head.py`, CUDA SFT forwards compact supervised (`labels != -100`) hidden states before the 151,936-vocab `lm_head`. Tiled 4,096-row chunks compute cross-entropy, token accuracy, and Shannon entropy in one streaming Triton pass with in-place bf16 gradient writeback. This removes full-sequence `[B*S, 151936]` fp32 logit allocations and seven post-GEMM HBM passes while supporting direct-load Liger reconciliation, MoE router `aux_loss`, softcaps, and LoRA adapters.
+In `halo/trainers/sft.py`, `halo/model_loading/liger/cross_entropy.py`, and `halo/kernels/sft_head.py`, CUDA SFT forwards compact supervised (`labels != -100`) rows on a side stream overlapped with the decoder backbone. Tiled 512-row head chunks compute cross-entropy, token accuracy, and Shannon entropy in one streaming Triton pass with zero-copy in-place backward scaling. Single-GPU SFT defers L2 gradient clipping into `AdamWBF16`, and `halo/optimizers/adamw_bf16.py` enables 256-tensor fused launches on Ampere, Ada, and Hopper alongside Blackwell.
 
 ## Result
 

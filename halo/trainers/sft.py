@@ -50,6 +50,31 @@ from halo.trainers.metrics.world_metrics import WorldMetrics
 logger = logging.getLogger(__name__)
 
 _CTOR_POSITIONS = resolve_ctor_positions(SFTTrainer, "model", "args", "data_collator", "train_dataset")
+_IMAGE_INPUT_KEYS = (
+    "pixel_values",
+    "pixel_values_videos",
+    "image_grid_thw",
+    "video_grid_thw",
+    "image_sizes",
+    "aspect_ratio_ids",
+)
+
+
+class _UniqueIndexSelect(torch.autograd.Function):
+    """Row gather over strictly unique ``positions``; backward scatters via ``index_copy_`` with zero atomics."""
+
+    @staticmethod
+    def forward(ctx, inp: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
+        ctx.save_for_backward(positions)
+        ctx.num_rows = inp.size(0)
+        return inp.index_select(0, positions)
+
+    @staticmethod
+    def backward(ctx, grad_out: torch.Tensor):
+        (positions,) = ctx.saved_tensors
+        grad_inp = grad_out.new_zeros((ctx.num_rows, *grad_out.shape[1:]))
+        grad_inp.index_copy_(0, positions, grad_out)
+        return grad_inp, None
 
 
 def _hand_trl_a_row_stand_in(ctor_args: tuple, kwargs: dict) -> tuple[tuple, dict, torch.utils.data.Dataset | None]:
@@ -171,6 +196,21 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
             # The CP loss is its own mean: HF's num_items_in_batch scaling would inflate it cp_size x.
             self.model_accepts_loss_kwargs = False
         self._configure_distributed_modes()
+        first_param = next(self.model.parameters(), None)
+        if (
+            first_param is not None
+            and first_param.is_cuda
+            and self.parallelism_config.stage_world_size == 1
+            and not self._accelerate_manages_wrap
+            and not self.parallelism_config.is_pp_mode
+            and not self.parallelism_config.is_tp_mode
+            and not self.parallelism_config.is_cp_mode
+            and not self.parallelism_config.has_ep_group
+            and not (self.parallelism_config.needs_ep_layers and self._ep_layers())
+        ):
+            self.accelerator.clip_grad_norm_ = self._global_norm_clip(
+                "Single-GPU", lambda _params: None, defer_to_optimizer=True
+            )
 
         self._loss_metrics = {"train": WorldMetrics(), "eval": WorldMetrics()}
 
@@ -205,8 +245,18 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
         )
         return (loss, outputs) if return_outputs else loss
 
-    def _sft_projected_model(self, model: nn.Module) -> tuple[ProjectedModel, Callable | None] | None:
-        """Cached ``(ProjectedModel, load_balancing_loss_func)`` where the hidden-state head reproduces ``model``."""
+    def _sft_compact_stream(self, device: torch.device) -> torch.cuda.Stream:
+        streams = getattr(self, "_sft_compact_streams", None)
+        if streams is None:
+            streams = self._sft_compact_streams = {}
+        idx = device.index if device.index is not None else torch.cuda.current_device()
+        stream = streams.get(idx)
+        if stream is None:
+            stream = streams[idx] = torch.cuda.Stream(device=device)
+        return stream
+
+    def _sft_projected_model(self, model: nn.Module) -> tuple[ProjectedModel, Callable | None, bool] | None:
+        """Cached ``(ProjectedModel, load_balancing_loss_func, accepts_images)`` for hidden-state head compaction."""
         base = base_transformers_model(model)
         cache = getattr(self, "_sft_projected_cache", None)
         if cache is None:
@@ -217,10 +267,14 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
             prompt_learning = peft_model is not None and any(
                 getattr(cfg, "is_prompt_learning", False) for cfg in getattr(peft_model, "peft_config", {}).values()
             )
-            resolved: tuple[ProjectedModel, Callable | None] | None = None
+            resolved: tuple[ProjectedModel, Callable | None, bool] | None = None
             if not prompt_learning:
+                accepts_images = True
                 try:
                     reject_backbone_without_image_inputs(model)
+                except ValueError:
+                    accepts_images = False
+                try:
                     transform = resolve_head_transform(base)
                     projected = ProjectedModel(
                         hidden_state_backbone(model), resolve_output_embedding(model, transform)
@@ -230,7 +284,7 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
                         and type(projected.head.linear).forward is nn.Linear.forward
                     ):
                         mod = sys.modules.get(type(base).__module__)
-                        resolved = (projected, getattr(mod, "load_balancing_loss_func", None))
+                        resolved = (projected, getattr(mod, "load_balancing_loss_func", None), accepts_images)
                 except (TypeError, ValueError):
                     resolved = None
             cache[key] = resolved
@@ -278,6 +332,8 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
         resolved = self._sft_projected_model(model)
         if resolved is None:
             return False
+        if not resolved[2] and any(inputs.get(k) is not None for k in _IMAGE_INPUT_KEYS):
+            return False
         wants_router = (
             self.aux_loss_enabled
             or bool(get_config_field(base.config, "output_router_logits", False))
@@ -293,7 +349,7 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
     def _compacted_sft_compute_loss(
         self, model: nn.Module, inputs: dict, labels: torch.Tensor, num_items_in_batch
     ) -> tuple[torch.Tensor, CausalLMOutputWithPast]:
-        projected, aux_fn = self._sft_projected_model(model)
+        projected, aux_fn, _ = self._sft_projected_model(model)
         base = base_transformers_model(model)
         wants_router = (
             self.aux_loss_enabled
@@ -308,26 +364,38 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
         if wants_router:
             backbone_inputs["output_router_logits"] = True
 
-        shift_labels_flat = labels[:, 1:].reshape(-1)
-        positions = (shift_labels_flat != LABEL_IGNORE_INDEX).nonzero().squeeze(-1)
+        device = labels.device
+        main_stream = torch.cuda.current_stream(device)
+        compact_stream = self._sft_compact_stream(device)
+        compact_stream.wait_stream(main_stream)
 
+        shift_labels_flat = labels[:, 1:].reshape(-1)
+        shift_labels_flat.record_stream(compact_stream)
         use_num_items = self.model_accepts_loss_kwargs and num_items_in_batch is not None
-        if use_num_items:
-            denom = (
-                num_items_in_batch.to(device=labels.device, dtype=torch.float32)
-                if torch.is_tensor(num_items_in_batch)
-                else torch.tensor(float(num_items_in_batch), device=labels.device, dtype=torch.float32)
-            )
-            hf_scale = 1.0
-            if self.args.average_tokens_across_devices:
-                hf_scale = float(
-                    self.args.n_gpu
-                    if self.args.n_gpu > 1
-                    else self.accelerator.num_processes // self.get_tp_size()
+        if use_num_items and torch.is_tensor(num_items_in_batch) and num_items_in_batch.is_cuda:
+            num_items_in_batch.record_stream(compact_stream)
+
+        # Overlap .nonzero() compaction on a side stream while the host queues the full decoder backbone.
+        with torch.cuda.stream(compact_stream):
+            active_mask = shift_labels_flat != LABEL_IGNORE_INDEX
+            positions = active_mask.nonzero().squeeze(-1)
+            if use_num_items:
+                denom = (
+                    num_items_in_batch.to(device=device, dtype=torch.float32)
+                    if torch.is_tensor(num_items_in_batch)
+                    else torch.tensor(float(num_items_in_batch), device=device, dtype=torch.float32)
                 )
-            loss_factor = torch.tensor(hf_scale, device=labels.device, dtype=torch.float32) / denom
-        else:
-            loss_factor = torch.tensor(1.0 / max(positions.numel(), 1), device=labels.device, dtype=torch.float32)
+                hf_scale = 1.0
+                if self.args.average_tokens_across_devices:
+                    hf_scale = float(
+                        self.args.n_gpu
+                        if self.args.n_gpu > 1
+                        else self.accelerator.num_processes // self.get_tp_size()
+                    )
+                loss_factor = torch.tensor(hf_scale, device=device, dtype=torch.float32) / denom
+            else:
+                denom = active_mask.sum(dtype=torch.int64).clamp(min=1).to(dtype=torch.float32)
+                loss_factor = denom.reciprocal()
 
         unwrapped = self.accelerator.unwrap_model(model)
         peft_cast = getattr(self, "_peft_has_been_casted_to_bf16", False)
@@ -337,6 +405,11 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
         def _forward_compacted(**fwd_inputs):
             with peft_bf16_autocast(peft_cast, self.accelerator.device):
                 backbone_out = projected.backbone(**{**fwd_inputs, "use_cache": False})
+                cur_stream = torch.cuda.current_stream(device)
+                cur_stream.wait_stream(compact_stream)
+                positions.record_stream(cur_stream)
+                loss_factor.record_stream(cur_stream)
+
                 hidden = backbone_out.last_hidden_state
                 projector = projected.head.projector()
                 head_inps = projector.head_inputs(hidden, dropout=training)
@@ -344,7 +417,7 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
                 shifted_inps = [inp[:, offset:-1, :].reshape(-1, inp.size(-1)) for inp in head_inps]
                 if positions.numel() == 0:
                     zero_pos = positions.new_zeros(1)
-                    dummy = projector.project(*(inp.index_select(0, zero_pos) for inp in shifted_inps))
+                    dummy = projector.project(*(_UniqueIndexSelect.apply(inp, zero_pos) for inp in shifted_inps))
                     ce_loss = dummy.float().sum() * 0.0
                     head_metrics = CompactedHeadMetrics(
                         correct=positions.new_zeros((), dtype=torch.long),
@@ -352,7 +425,7 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
                         entropy_sum=hidden.new_zeros((), dtype=torch.float32),
                     )
                 else:
-                    active_inps = [inp.index_select(0, positions) for inp in shifted_inps]
+                    active_inps = [_UniqueIndexSelect.apply(inp, positions) for inp in shifted_inps]
                     active_targets = shift_labels_flat.index_select(0, positions)
                     adapter_tuples = tuple(
                         (dropped, ad.lora_a, ad.lora_b, ad.lora_b_bias, ad.scaling)
