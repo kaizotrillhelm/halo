@@ -23,7 +23,7 @@ schema: 1
 #   optimization    opt-<model>   make Halo train that model faster or with less memory
 #   post-training   ft-<model>    post-train that model with Halo so it gets better at something useful
 # The models: gpt-oss, gemma, mistral, inkling, nemotron, hf, meta.
-track: "opt-hf"
+track: "opt-gemma"
 
 # Best-use tracks this project also enters, one per partner platform you used:
 #   modal, baseten, nebius (Token Factory), openrouter, firecrawl, lovable, white-circle
@@ -31,14 +31,13 @@ track: "opt-hf"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "1-pass bf16-in-place compacted SFT head with zero fp32 logit materialization"
+title: "512-row 1-pass bf16 softcap compacted SFT head and Hopper 256-tensor AdamWBF16"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
 description: >-
-  Compacts supervised (labels != -100) SFT hidden states before the 151,936-vocab lm_head into 4,096-row tiles (honoring
-  Liger direct-load reconciliation) and scores cross-entropy, token accuracy, and Shannon entropy in one streaming
-  Triton pass with in-place bf16 gradient writeback, eliminating full-sequence [B*S, 151936] fp32 logit allocations and
-  seven post-GEMM HBM passes while supporting MoE router aux_loss, softcaps, and LoRA adapters.
+  Replaces Gemma 4's unfused full-sequence [B*S, 262144] fp32 softcapped head with side-stream supervised-token
+  compaction and 512-row tiled 1-pass bf16 Triton cross-entropy, in-register tanh softcapping, accuracy, entropy, and
+  zero-copy backward scaling, while enabling 256-tensor fused AdamWBF16 launches on Hopper.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
@@ -58,9 +57,9 @@ base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
 # With a reference row, this is its `compare.py measure` command at one point, or the trainer's launch line of
 # an rl or weight-sync row (README, "Measuring an optimization").
 run:
-  command: "python scripts/benchmarks/reference/compare.py measure qwen3-4b-sft-1gpu --point 4096x1"
-  config: "scripts/benchmarks/reference/configs/qwen3-4b-sft-1gpu.yaml"
-  gpus: 1
+  command: "python scripts/benchmarks/reference/compare.py measure gemma4-26b-a4b-sft-ep2 --point 4096x1"
+  config: "scripts/benchmarks/reference/configs/gemma4-26b-a4b-sft-ep2.yaml"
+  gpus: 2
   hardware: "H200"
   minutes: null     # filled from measured cold run
 
@@ -168,4 +167,4 @@ limitations: "Head compaction skips prompt (-100) positions and adds no speedup 
 # Name the exact model you worked on as `model` under `extra`, by its Hub ID: submissions are compared on the same
 # model and GPU type. If you measured with a reference row, also name it as `reference_row`.
 # Every value under `extra` is a quoted string.
-extra: {model: "Qwen/Qwen3-4B-Instruct-2507", reference_row: "qwen3-4b-sft-1gpu"}
+extra: {model: "google/gemma-4-26B-A4B-it", reference_row: "gemma4-26b-a4b-sft-ep2"}
