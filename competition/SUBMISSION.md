@@ -15,7 +15,7 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
-In `halo/kernels/gemma4_rope.py` and `halo/models/families/gemma4.py`, `apply_rotary_pos_emb` fuses Gemma 4's 256-dim and 512-dim full/proportional rotary passes into one Triton kernel, and `Gemma4TextRouter` replaces global atomic scatter-adds on `per_expert_scale` with a shared-memory `bincount` backward. In `halo/trainers/sft.py` and `halo/kernels/sft_head.py`, CUDA SFT forwards compact supervised (`labels != -100`) rows on a side stream before Gemma 4's 262,144-vocab softcapped `lm_head`. Tiled 4,096-row head chunks compute `tanh` softcapping (`softcap=30.0`), cross-entropy, accuracy, and entropy in one streaming Triton pass while `AdamWBF16` runs 256-tensor Hopper launches.
+In `halo/kernels/gemma4_rope.py` and `halo/models/families/gemma4.py`, `apply_rotary_pos_emb` fuses Gemma 4's 256-dim and 512-dim full/proportional rotary passes into one Triton kernel directly on strided `[B, S, H, D]` tensors without transpose copies. In `halo/trainers/sft.py` and `halo/kernels/sft_head.py`, CUDA SFT forwards compact supervised (`labels != -100`) rows on a side stream before Gemma 4's 262,144-vocab softcapped `lm_head`. Tiled 4,096-row head chunks compute `tanh` softcapping (`softcap=30.0`), cross-entropy, accuracy, and entropy in one streaming Triton pass while `AdamWBF16` runs 256-tensor Hopper launches.
 
 ## Result
 
