@@ -5,13 +5,13 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## Track
 
-- Track: `opt-mistral`
-- Model: `mistralai/Mistral-Small-4-119B-2603`
+- Track: `opt-nemotron`
+- Model: `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`
 - Category (optimization tracks): `data-processing`
-- Reference row (optimization tracks): `mistral-small-4-data-processing-cpu16`
+- Reference row (optimization tracks): `nemotron-3.5-lightning-data-processing-cpu16`
 - Best-use tracks: `none`
 - Team lead: `@kaizotrillhelm`
-- Branch of the public fork that holds the final code: `opt-mistral`
+- Branch of the public fork that holds the final code: `opt-nemotron`
 
 ## What changed and why
 
@@ -19,12 +19,12 @@ In `halo/data/preprocessed/prepare_dataset_tool.py`, single-process `load_input_
 
 ## Result
 
-Pending 3-repeat `compare.py run mistral-small-4-data-processing-cpu16` measurement on 16 pinned CPUs (`final_review: false`).
+Pending 3-repeat `compare.py run nemotron-3.5-lightning-data-processing-cpu16` measurement on 16 pinned CPUs (`final_review: false`).
 
 ## How to reproduce
 
 ```bash
-python scripts/benchmarks/reference/compare.py measure mistral-small-4-data-processing-cpu16
+python scripts/benchmarks/reference/compare.py measure nemotron-3.5-lightning-data-processing-cpu16
 ```
 
 Runs on 16 pinned CPUs inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` in 1 minute (0 GPUs).
