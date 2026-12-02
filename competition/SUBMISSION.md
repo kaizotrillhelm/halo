@@ -5,38 +5,37 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## Track
 
-- Track: <!-- for example opt-gemma or ft-gpt-oss -->
-- Model: <!-- its Hub ID, for example openai/gpt-oss-20b: the same value as extra.model in submission.yaml -->
-- Category (optimization tracks): <!-- data-processing | tokenization | sft-step-time | async-rl | weight-sync | other -->
-- Reference row (optimization tracks): <!-- the row ID, the same value as extra.reference_row in submission.yaml -->
-- Best-use tracks: <!-- modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle, or none -->
-- Team lead: <!-- @github-handle -->
-- Branch of the public fork that holds the final code: <!-- for example work -->
+- Track: `opt-mistral`
+- Model: `mistralai/Mistral-Small-4-119B-2603`
+- Category (optimization tracks): `data-processing`
+- Reference row (optimization tracks): `mistral-small-4-data-processing-cpu16`
+- Best-use tracks: `none`
+- Team lead: `@kaizotrillhelm`
+- Branch of the public fork that holds the final code: `opt-mistral`
 
 ## What changed and why
 
-<!-- Three to six sentences: what you changed, where in Halo, and why it is better. -->
+In `halo/data/preprocessed/prepare_dataset_tool.py`, single-process `load_input_dataset` reads local `.parquet` inputs directly into memory-mapped PyArrow tables instead of writing intermediate dataset-builder `.arrow` copies and hashing full buffers. In `halo/data/preprocessed/tokenization.py`, single-process scratch `mode=text` tokenization filters empty rows inline, verifies and invokes `gigatoken` batch encoding across the pinned CPUs, appends EOS tokens vectorized in NumPy, and emits `int32` `input_ids` with `int8` `attention_mask` without spawning two `multiprocess.Pool` passes or writing multi-gigabyte scratch Arrow files. In `halo/data/pipeline/coordinated_map.py`, `coordinated_pack` packs 1,000-row `bfd` slices with a flat integer segment tree and `int32` output arrays, halving final `save_to_disk` I/O.
 
 ## Result
 
-<!-- The headline number without and with your change, the unit, and the conditions that fix it: GPU type and
-count, model, sequence length, batch size, seed, repeats. Then one line per measured point, slowdowns included. -->
+Pending 3-repeat `compare.py run mistral-small-4-data-processing-cpu16` measurement on 16 pinned CPUs (`final_review: false`).
 
 ## How to reproduce
 
 ```bash
-# the one command from run.command in submission.yaml
+python scripts/benchmarks/reference/compare.py measure mistral-small-4-data-processing-cpu16
 ```
 
-<!-- GPUs it needs, the GPU type you measured on, and how many minutes it takes. -->
+Runs on 16 pinned CPUs inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` in 1 minute (0 GPUs).
 
 ## What it builds on
 
-<!-- Anyone else's published work you reused, with links, or "nothing". The same entries as builds_on. -->
+- gigatoken (`https://github.com/marcelroed/gigatoken`)
 
 ## Limits
 
-<!-- Where it does not help, what it costs, what you did not test. -->
+Applies to single-process raw-text scratch bakes (`mode=text`) and `bfd` packing; multi-rank coordinated caches, `bfd_split` or `wrapped` strategies, chat-templated SFT, and VLM bakes keep the stock path.
 
 ## Acknowledgment
 
