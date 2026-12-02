@@ -321,8 +321,8 @@ def head_token_ce_sum(model: nn.Module, *, fused: bool) -> Callable[..., torch.T
     return score
 
 
-# A 512-row tile saturates Tensor Cores on [M, H] @ [H, V] (18+ waves on H200) while capping bf16 logits at ~150 MB.
-SFT_HEAD_TILE_ROWS = 512
+# A 4096-row tile runs 1 pass of weight/d_weight HBM reads at <=4k context while capping bf16 logits at ~1 GiB.
+SFT_HEAD_TILE_ROWS = 4096
 
 
 @dataclass(frozen=True)

@@ -31,13 +31,13 @@ track: "opt-gemma"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "512-row 1-pass bf16 softcap compacted SFT head and Hopper 256-tensor AdamWBF16"
+title: "Fused Gemma 4 256/512-dim RoPE, router norm/gather, 4096-row softcap head, and Hopper AdamWBF16"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
 description: >-
-  Replaces Gemma 4's unfused full-sequence [B*S, 262144] fp32 softcapped head with side-stream supervised-token
-  compaction and 512-row tiled 1-pass bf16 Triton cross-entropy, in-register tanh softcapping, accuracy, entropy, and
-  zero-copy backward scaling, while enabling 256-tensor fused AdamWBF16 launches on Hopper.
+  Fuses Gemma 4's eager 256/512-dim rotary embedding into one Triton kernel, fuses router RMSNorm scaling with
+  shared-memory bincount backward, replaces the unfused 262,144-vocab fp32 softcapped head with 4,096-row 1-pass bf16
+  Triton cross-entropy, and enables 256-tensor fused AdamWBF16 launches on Hopper.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it
