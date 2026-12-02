@@ -27,7 +27,7 @@ from halo.model_loading.tokenizer_setup import resolve_tokenizer
 from halo.models.attention.prefix_lm import has_prefix_lm_attention
 from halo.models.attention.tree_plan import TREE_ATTENTION_KEY
 from halo.models.head_transform import resolve_head_transform
-from halo.models.introspection.config_access import get_config_field
+from halo.models.introspection.config_access import get_config_field, model_type_matches
 from halo.models.introspection.module_tree import hidden_state_backbone
 from halo.models.introspection.unwrapping import base_transformers_model, find_peft_model
 from halo.models.moe.balancing import expert_load_token_weights
@@ -320,6 +320,7 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
         applied = getattr(base.config, LIGER_APPLIED_CONFIG_ATTR, None)
         liger_loss_on = bool(
             self.args.use_liger_kernel
+            or model_type_matches(base.config, "muse_glimmer")
             or (
                 isinstance(applied, dict)
                 and (applied.get("cross_entropy") or applied.get("fused_linear_cross_entropy"))
