@@ -321,8 +321,18 @@ def head_token_ce_sum(model: nn.Module, *, fused: bool) -> Callable[..., torch.T
     return score
 
 
-# A 4096-row tile runs 1 pass of weight/d_weight HBM reads at <=4k context while capping bf16 logits at ~1 GiB.
+# Cap each bf16/fp16 head logits tile at 512 MiB (1024 rows at 262k vocab, 4096 rows at <=65k vocab) so GEMMs stay
+# Tensor-Core compute-bound (>700 FLOPs/byte) while saving 1.5 GiB on large-vocabulary heads.
 SFT_HEAD_TILE_ROWS = 4096
+SFT_HEAD_MAX_TILE_BYTES = 512 * 1024 * 1024
+
+
+def sft_head_tile_rows(vocab_size: int) -> int:
+    if vocab_size <= 0:
+        return SFT_HEAD_TILE_ROWS
+    max_rows = SFT_HEAD_MAX_TILE_BYTES // (2 * vocab_size)
+    aligned = max(512, (max_rows // 256) * 256)
+    return min(SFT_HEAD_TILE_ROWS, aligned)
 
 
 @dataclass(frozen=True)
@@ -497,8 +507,9 @@ class _TiledGeneralHeadCE(torch.autograd.Function):
                 logits = transform.scale_logits(logits.to(out_dtype))
 
                 with torch.no_grad():
-                    corr_sum = corr_sum + (logits.argmax(dim=-1) == t_tile).sum()
-                    ent_sum = ent_sum + entropy_from_logits(logits).float().sum()
+                    valid = t_tile != LABEL_IGNORE_INDEX
+                    corr_sum = corr_sum + ((logits.argmax(dim=-1) == t_tile) & valid).sum()
+                    ent_sum = ent_sum + (entropy_from_logits(logits).float() * valid).sum()
 
                 tile_loss = liger_cross_entropy(logits.float(), t_tile, reduction="sum") * factor_fp32
                 loss_sum = loss_sum + tile_loss.detach()
@@ -558,10 +569,17 @@ def compacted_head_loss_and_metrics(
     loss_factor: torch.Tensor,
     *,
     adapters: tuple[tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor | None, float], ...] = (),
-    tile_rows: int = SFT_HEAD_TILE_ROWS,
+    tile_rows: int | None = None,
+    valid_tokens: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, CompactedHeadMetrics]:
-    """Normalized cross-entropy and GPU metrics over ``N_active >= 1`` supervised positions in ``tile_rows`` chunks."""
-    tokens = torch.tensor(targets_active.numel(), device=targets_active.device, dtype=torch.long)
+    """Normalized cross-entropy and GPU metrics over ``targets_active`` in VRAM-bounded ``tile_rows`` chunks with zero
+    host synchronization; rows holding ``LABEL_IGNORE_INDEX`` contribute zero loss, metrics and gradients."""
+    resolved_tile_rows = sft_head_tile_rows(weight.size(0)) if tile_rows is None else tile_rows
+    tokens = (
+        valid_tokens
+        if valid_tokens is not None
+        else (targets_active != LABEL_IGNORE_INDEX).sum(dtype=torch.long)
+    )
     if scaled_active.is_cuda and not adapters:
         loss, corr, ent = _TiledCompactedHeadCE.apply(
             scaled_active,
@@ -571,7 +589,7 @@ def compacted_head_loss_and_metrics(
             loss_factor,
             transform.logit_scale,
             transform.softcap,
-            tile_rows,
+            resolved_tile_rows,
         )
         return loss, CompactedHeadMetrics(correct=corr, tokens=tokens, entropy_sum=ent)
 
@@ -594,7 +612,7 @@ def compacted_head_loss_and_metrics(
         tuple(scalings),
         bias is not None,
         tuple(has_b_biases),
-        tile_rows,
+        resolved_tile_rows,
         *flat_tensors,
     )
     return loss, CompactedHeadMetrics(correct=corr, tokens=tokens, entropy_sum=ent)

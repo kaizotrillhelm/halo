@@ -42,6 +42,15 @@ def _fused_bf16_ce_metrics_bwd_kernel(
 
     row_ptr = logits_ptr + row * stride_row
     target = tl.load(targets_ptr + row).to(tl.int64)
+    if target < 0 or target >= vocab_size:
+        tl.store(loss_ptr + row, 0.0)
+        tl.store(corr_ptr + row, 0)
+        tl.store(ent_ptr + row, 0.0)
+        if WRITE_GRAD:
+            for off in range(0, vocab_size, BLOCK_V):
+                cols = off + tl.arange(0, BLOCK_V)
+                tl.store(row_ptr + cols, 0.0, mask=cols < vocab_size)
+        return
 
     m_max = -float("inf")
     best_col = tl.zeros((), dtype=tl.int64)
@@ -112,6 +121,12 @@ def fused_bf16_ce_metrics_bwd(
     """Overwrites contiguous ``logits`` ``[N, V]`` in place with ``d_logits`` when ``write_grad`` is True and returns
     ``(scaled_loss_sum, correct_count, entropy_sum)`` with zero fp32 ``[N, V]`` allocation and zero host sync."""
     n_rows, vocab_size = logits.shape
+    if n_rows == 0:
+        return (
+            torch.zeros((), device=logits.device, dtype=torch.float32),
+            torch.zeros((), device=logits.device, dtype=torch.long),
+            torch.zeros((), device=logits.device, dtype=torch.float32),
+        )
     loss_1d = torch.empty((n_rows,), device=logits.device, dtype=torch.float32)
     corr_1d = torch.empty((n_rows,), device=logits.device, dtype=torch.int32)
     ent_1d = torch.empty((n_rows,), device=logits.device, dtype=torch.float32)

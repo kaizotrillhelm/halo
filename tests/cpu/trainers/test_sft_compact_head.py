@@ -11,7 +11,7 @@ from trl.trainer.utils import entropy_from_logits
 from halo.distributed.rank_uniform_env import rank_uniform_settings
 from halo.env import sft_compact_head_enabled
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
-from halo.model_loading.liger.cross_entropy import compacted_head_loss_and_metrics
+from halo.model_loading.liger.cross_entropy import compacted_head_loss_and_metrics, sft_head_tile_rows
 from halo.models.head_transform import HeadTransform
 
 
@@ -86,3 +86,63 @@ def test_cpu_compacted_head_loss_matches_full_sequence_reference(softcap):
     assert torch.allclose(hidden2.grad, ref_dh, atol=1e-5, rtol=1e-5)
     assert torch.allclose(head2.weight.grad, ref_dw, atol=1e-5, rtol=1e-5)
     assert torch.allclose(head2.bias.grad, ref_db, atol=1e-5, rtol=1e-5)
+
+
+def test_uncompacted_ignore_index_and_tile_sizing():
+    assert sft_head_tile_rows(262144) == 1024
+    assert sft_head_tile_rows(65536) == 4096
+
+    torch.manual_seed(11)
+    bsz, seq_len, hidden_dim, vocab_size = 2, 12, 32, 96
+    hidden = torch.randn(bsz, seq_len, hidden_dim, requires_grad=True)
+    head = nn.Linear(hidden_dim, vocab_size, bias=False)
+    labels = torch.randint(0, vocab_size, (bsz, seq_len))
+    labels[:, :5] = LABEL_IGNORE_INDEX
+    transform = HeadTransform(logit_scale=0.5, softcap=30.0)
+
+    full_logits = transform.project(head, hidden)
+    shift_logits = full_logits[:, :-1, :]
+    shift_labels = labels[:, 1:]
+    mask = shift_labels != LABEL_IGNORE_INDEX
+    n_active = int(mask.sum().item())
+    factor = torch.tensor(1.0 / n_active, dtype=torch.float32)
+
+    ref_loss = F.cross_entropy(
+        shift_logits.reshape(-1, vocab_size).float(),
+        shift_labels.reshape(-1),
+        ignore_index=LABEL_IGNORE_INDEX,
+        reduction="sum",
+    ) * factor
+    ref_corr = int(((shift_logits.argmax(dim=-1) == shift_labels) & mask).sum().item())
+    ref_ent = float((entropy_from_logits(shift_logits).float() * mask).sum().item())
+    ref_loss.backward()
+
+    hidden2 = hidden.detach().clone().requires_grad_(True)
+    head2 = nn.Linear(hidden_dim, vocab_size, bias=False)
+    with torch.no_grad():
+        head2.weight.copy_(head.weight)
+
+    shifted_h = transform.scale_hidden(hidden2)[:, :-1, :].reshape(-1, hidden_dim)
+    shift_flat = shift_labels.reshape(-1)
+    loss, metrics = compacted_head_loss_and_metrics(
+        shifted_h,
+        shift_flat,
+        head2.weight,
+        None,
+        transform,
+        factor,
+        tile_rows=4,
+    )
+    loss.backward()
+
+    assert torch.allclose(loss, ref_loss, atol=1e-5, rtol=1e-5)
+    assert int(metrics.correct.item()) == ref_corr
+    assert int(metrics.tokens.item()) == n_active
+    assert abs(float(metrics.entropy_sum.item()) - ref_ent) < 1e-4
+    assert torch.allclose(hidden2.grad, hidden.grad, atol=1e-5, rtol=1e-5)
+    assert torch.allclose(head2.weight.grad, head.weight.grad, atol=1e-5, rtol=1e-5)
+
+
+if __name__ == "__main__":
+    raise SystemExit(pytest.main([__file__, "-v"]))
+
