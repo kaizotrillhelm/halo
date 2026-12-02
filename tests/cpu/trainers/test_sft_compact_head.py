@@ -9,7 +9,7 @@ import torch.nn.functional as F
 from trl.trainer.utils import entropy_from_logits
 
 from halo.distributed.rank_uniform_env import rank_uniform_settings
-from halo.env import fused_qk_rope_enabled, sft_compact_head_enabled
+from halo.env import sft_compact_head_enabled
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 from halo.model_loading.liger.cross_entropy import compacted_head_loss_and_metrics
 from halo.models.head_transform import HeadTransform
@@ -17,17 +17,12 @@ from halo.models.head_transform import HeadTransform
 
 def test_env_flags_default_on_and_appear_in_rank_uniform_settings(monkeypatch):
     monkeypatch.delenv("HALO_SFT_COMPACT_HEAD", raising=False)
-    monkeypatch.delenv("HALO_FUSED_QK_ROPE", raising=False)
     assert sft_compact_head_enabled() is True
-    assert fused_qk_rope_enabled() is True
     uniform = rank_uniform_settings()
     assert uniform["HALO_SFT_COMPACT_HEAD"] is True
-    assert uniform["HALO_FUSED_QK_ROPE"] is True
 
     monkeypatch.setenv("HALO_SFT_COMPACT_HEAD", "0")
-    monkeypatch.setenv("HALO_FUSED_QK_ROPE", "off")
     assert sft_compact_head_enabled() is False
-    assert fused_qk_rope_enabled() is False
 
 
 @pytest.mark.parametrize("softcap", [None, 30.0])

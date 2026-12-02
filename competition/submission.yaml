@@ -31,14 +31,14 @@ track: "opt-hf"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "1-pass bf16-in-place compacted SFT head, native Qwen3 norms/SwiGLU, and fused QK-RMSNorm+RoPE"
+title: "1-pass bf16-in-place compacted SFT head with zero fp32 logit materialization"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
 description: >-
-  Compacts supervised (labels != -100) SFT hidden states before lm_head into 4,096-row tiles and scores cross-entropy,
-  token accuracy, and Shannon entropy in one streaming Triton pass with in-place bf16 gradient writeback (eliminating
-  fp32 [B*S, V] logit allocations and seven post-GEMM HBM passes), routes Qwen3 RMSNorm/MLP through native F.rms_norm
-  and 2D fused SwiGLU, and fuses Qwen3 per-head Q/K RMSNorm + rotate-half RoPE into a single Triton pass.
+  Compacts supervised (labels != -100) SFT hidden states before the 151,936-vocab lm_head into 4,096-row tiles (honoring
+  Liger direct-load reconciliation) and scores cross-entropy, token accuracy, and Shannon entropy in one streaming
+  Triton pass with in-place bf16 gradient writeback, eliminating full-sequence [B*S, 151936] fp32 logit allocations and
+  seven post-GEMM HBM passes while supporting MoE router aux_loss, softcaps, and LoRA adapters.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it

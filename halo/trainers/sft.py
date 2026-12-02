@@ -21,8 +21,10 @@ from halo.distributed.context_parallel.sequence_chunks import cp_local_targets, 
 from halo.env import sft_compact_head_enabled
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 from halo.model_loading.liger.cross_entropy import CompactedHeadMetrics, compacted_head_loss_and_metrics
+from halo.model_loading.liger.dispatch import LIGER_APPLIED_CONFIG_ATTR
 from halo.model_loading.parallel.peft_setup import peft_bf16_autocast
 from halo.model_loading.tokenizer_setup import resolve_tokenizer
+from halo.models.attention.prefix_lm import has_prefix_lm_attention
 from halo.models.attention.tree_plan import TREE_ATTENTION_KEY
 from halo.models.head_transform import resolve_head_transform
 from halo.models.introspection.config_access import get_config_field
@@ -237,7 +239,7 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
     def _can_compact_sft_head(
         self, model: nn.Module, inputs: dict, labels: torch.Tensor | None, prediction_loss_only: bool | None
     ) -> bool:
-        if not sft_compact_head_enabled() or not self.args.use_liger_kernel:
+        if not sft_compact_head_enabled():
             return False
         if labels is None or not labels.is_cuda or labels.size(1) < 2 or "shift_labels" in inputs:
             return False
@@ -261,6 +263,16 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
         if not skip_logits:
             return False
         base = base_transformers_model(model)
+        applied = getattr(base.config, LIGER_APPLIED_CONFIG_ATTR, None)
+        liger_loss_on = bool(
+            self.args.use_liger_kernel
+            or (
+                isinstance(applied, dict)
+                and (applied.get("cross_entropy") or applied.get("fused_linear_cross_entropy"))
+            )
+        )
+        if not liger_loss_on or has_prefix_lm_attention(base.config):
+            return False
         if find_mtp_head(base) is not None or (get_config_field(base.config, "mtp_loss_scaling_factor") or 0) > 0:
             return False
         resolved = self._sft_projected_model(model)

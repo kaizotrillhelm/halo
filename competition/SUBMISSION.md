@@ -15,7 +15,7 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
-In `halo/trainers/sft.py`, `halo/model_loading/liger/cross_entropy.py`, and `halo/kernels/sft_head.py`, CUDA SFT forwards under `use_liger_kernel` compact supervised (`labels != -100`) hidden states before `lm_head` into 4,096-row tiles and compute cross-entropy, token accuracy, and Shannon entropy in one streaming Triton pass with in-place bf16 gradient writeback, removing full-sequence `[B*S, 151936]` fp32 logit allocations and seven post-GEMM HBM passes while supporting MoE router `aux_loss`, softcaps, and LoRA adapters. In `halo/model_loading/liger/family_specs.py`, `halo/model_loading/liger/fused_modules.py`, and `halo/kernels/qk_rmsnorm_rope.py`, dense `qwen3` switches to native `F.rms_norm` and 2D fused SwiGLU, and Qwen3/Qwen3-MoE attention fuses per-head Q/K RMSNorm and rotate-half RoPE into a single Triton pass.
+In `halo/trainers/sft.py`, `halo/model_loading/liger/cross_entropy.py`, and `halo/kernels/sft_head.py`, CUDA SFT forwards compact supervised (`labels != -100`) hidden states before the 151,936-vocab `lm_head`. Tiled 4,096-row chunks compute cross-entropy, token accuracy, and Shannon entropy in one streaming Triton pass with in-place bf16 gradient writeback. This removes full-sequence `[B*S, 151936]` fp32 logit allocations and seven post-GEMM HBM passes while supporting direct-load Liger reconciliation, MoE router `aux_loss`, softcaps, and LoRA adapters.
 
 ## Result
 
