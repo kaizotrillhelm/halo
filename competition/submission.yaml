@@ -31,13 +31,13 @@ track: "opt-inkling"
 partner_tracks: []
 
 # One line naming what you did, for example "Fused MoE router removes two host syncs per layer".
-title: "Fused Triton softcapped SwiGLU across looped MoE blocks and 512-row 1-pass bf16 softcapped head"
+title: "Fused Triton softcapped SwiGLU across looped MoE blocks and 4,096-row 1-pass bf16 softcapped head"
 
 # What you changed, where, and why it is better. Anyone can read it once you push this file to your public fork.
 description: >-
   Fuses Inkling 2's 12-op fp32 softcapped SwiGLU expert activation into one forward/backward Triton kernel across all
   48 looped MoE calls per step, and replaces the unfused 200,058-vocab fp32 softcapped lm_head with side-stream
-  supervised-token compaction and 512-row 1-pass bf16 Triton cross-entropy, accuracy, and entropy.
+  supervised-token compaction and 4,096-row 1-pass bf16 Triton cross-entropy, accuracy, and entropy.
 
 # The commit of whitecircle/halo's competition branch that your work starts from: 40 lowercase hex
 # characters. It has to be a Halo commit, not one of your own. setup.sh fills it in. Everything between it

@@ -322,7 +322,7 @@ def head_token_ce_sum(model: nn.Module, *, fused: bool) -> Callable[..., torch.T
 
 
 # A 512-row tile saturates Tensor Cores on [M, H] @ [H, V] (18+ waves on H200) while capping bf16 logits at ~150 MB.
-SFT_HEAD_TILE_ROWS = 512
+SFT_HEAD_TILE_ROWS = 4096
 
 
 @dataclass(frozen=True)

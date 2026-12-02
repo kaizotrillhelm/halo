@@ -15,7 +15,7 @@ update this file in the same commit as the manifest, and state no number here th
 
 ## What changed and why
 
-In `halo/kernels/inkling2_swiglu.py` and `halo/models/families/inkling2.py`, `Inkling2SoftcappedSwiGLU` and `Inkling2LoopSoftcappedSwiGLU` run a fused forward and backward Triton kernel directly over strided `[gate | up]` expert projections across all 48 looped MoE calls per step. In `halo/trainers/sft.py`, `halo/model_loading/liger/cross_entropy.py`, and `halo/kernels/sft_head.py`, CUDA SFT forwards compact supervised (`labels != -100`) rows on a side stream before Inkling 2's truncated 200,058-vocab softcapped `lm_head`. Tiled 512-row head chunks compute `softcap=30.0`, cross-entropy, accuracy, and entropy in one streaming Triton pass while `AdamWBF16` enables 256-tensor Hopper launches.
+In `halo/kernels/inkling2_swiglu.py` and `halo/models/families/inkling2.py`, `Inkling2SoftcappedSwiGLU` and `Inkling2LoopSoftcappedSwiGLU` run a fused forward and backward Triton kernel directly over strided `[gate | up]` expert projections across all 48 looped MoE calls per step. In `halo/trainers/sft.py`, `halo/model_loading/liger/cross_entropy.py`, and `halo/kernels/sft_head.py`, CUDA SFT forwards compact supervised (`labels != -100`) rows on a side stream before Inkling 2's truncated 200,058-vocab softcapped `lm_head`. Tiled 4,096-row head chunks compute `softcap=30.0`, cross-entropy, accuracy, and entropy in one streaming Triton pass while `AdamWBF16` enables 256-tensor Hopper launches.
 
 ## Result
 
