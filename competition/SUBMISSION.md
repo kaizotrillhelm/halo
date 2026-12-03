@@ -19,7 +19,18 @@ In `halo/kernels/inkling2_swiglu.py` and `halo/models/families/inkling2.py`, `In
 
 ## Result
 
-Pending full 12-point `compare.py run inkling2-mini-sft-lora-1gpu` measurement on H200 (`final_review: false`).
+Geometric-mean throughput rose from 2,440.3 to 2,601.9 tokens/s/GPU (`1.0662x`, `+6.62%`, 8 of 9 shared points outside noise) across `inkling2-mini-sft-lora-1gpu` on 1 `H200` GPU over `HuggingFaceH4/ultrachat_200k` (`train_sft`, 25 steps, 3 interleaved repeats, seed 42). Peak allocated memory fell from 136.6 to 102.4 GiB at `seq 4k, batch 5`, allowing `seq 32k, batch 1` to fit on the head (`134.2 GiB`) while OOMing on the base, and `finite_loss`, `batch_digests`, `order`, `data`, `step1_loss`, `loss_band`, and `loss_mean` all passed (`240/240` stepped parameters).
+
+- `seq 1k, batch 1`: `1139.1 -> 1092.8 tokens/s/GPU` (`53.6 -> 51.9 GiB`)
+- `seq 1k, largest batch that fits (16)`: `2706.4 -> 2976.1 tokens/s/GPU` (`119.2 -> 91.8 GiB`)
+- `seq 2k, batch 1`: `2217.6 -> 2192.2 tokens/s/GPU` (`58.0 -> 54.6 GiB`, within noise)
+- `seq 2k, largest batch that fits (8)`: `2867.5 -> 3170.9 tokens/s/GPU` (`119.2 -> 91.8 GiB`)
+- `seq 4k, batch 1`: `2675.3 -> 2813.0 tokens/s/GPU` (`66.7 -> 59.9 GiB`)
+- `seq 4k, largest batch that fits (5)`: `2902.6 -> 3218.9 tokens/s/GPU` (`136.6 -> 102.4 GiB`)
+- `seq 8k, batch 1`: `2741.4 -> 2971.0 tokens/s/GPU` (`84.2 -> 70.5 GiB`)
+- `seq 8k, largest batch that fits (2)`: `2815.6 -> 3106.8 tokens/s/GPU` (`119.2 -> 91.8 GiB`)
+- `seq 16k, batch 1` / `largest batch that fits (1)`: `2611.8 -> 2859.8 tokens/s/GPU` (`119.2 -> 91.8 GiB`)
+- `seq 32k, batch 1` / `largest batch that fits (1)`: does not fit on base (`134.2 GiB` on head)
 
 ## How to reproduce
 
@@ -27,7 +38,7 @@ Pending full 12-point `compare.py run inkling2-mini-sft-lora-1gpu` measurement o
 python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1gpu --point 4096x1
 ```
 
-Needs 1 NVIDIA H200 GPU inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0`.
+Runs on 1 `H200` GPU inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` in 4 minutes from a cold cache.
 
 ## What it builds on
 
