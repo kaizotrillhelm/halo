@@ -123,6 +123,11 @@ def weight_sync_gather_ahead() -> int:
     return env_non_negative_int("HALO_WEIGHT_SYNC_GATHER_AHEAD", 1)
 
 
+def fused_lora_linear_enabled() -> bool:
+    """Run single-adapter PEFT Linear forwards through 2D-flattened cuBLASLt FusedLoRALinear."""
+    return env_flag("HALO_FUSED_LORA_LINEAR", default=True)
+
+
 def sft_compact_head_enabled() -> bool:
     """Project and score only supervised (``labels != -100``) SFT positions in 4096-row tiles."""
     return env_flag("HALO_SFT_COMPACT_HEAD", default=True)
