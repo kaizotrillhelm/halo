@@ -1,0 +1,41 @@
+# ft-hf Stage-2: Qwen/Qwen3-4B-Instruct-2507 Reference-Free SMPO Alignment (1x H200)
+# dataset_sha: ce7616ffbe6d7e4bea7635a41e303462a1b27669
+model_name_or_path: /tmp/ft-hf-v2-ckpt
+dataset:
+  - KaizoTrillhelm/halo-stage2-smpo-pairs
+test_size: null
+generate_eval_examples: false
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.0
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+  - gate_proj
+  - up_proj
+  - down_proj
+max_length: 2048
+per_device_train_batch_size: 4
+per_device_eval_batch_size: 4
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+max_steps: 60
+learning_rate: 1.5e-06
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 8
+seed: 42
+eval_strategy: steps
+eval_steps: 30
+save_strategy: steps
+save_steps: 60
+save_total_limit: 1
+save_only_model: true
+logging_steps: 10
+report_to: none
+output_dir: /tmp/ft-hf-stage2-smpo-ckpt
