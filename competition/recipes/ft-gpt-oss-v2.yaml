@@ -1,0 +1,49 @@
+# ft-gpt-oss: openai/gpt-oss-20b Sink-Invariant VO-LoRA Harmony Tool-Gated SFT (EP=2, 2x H200)
+# dataset_sha: 1329874affc9023aa1e3b915821558930b77e6d1
+model_name_or_path: openai/gpt-oss-20b
+model_revision: 6cee5e81ee83917806bbde320786a8fb61efebee
+reset_sinks: false
+moe_balancing: aux_loss
+model_init_kwargs:
+  output_router_logits: true
+  router_aux_loss_coef: 0.001
+use_liger_kernel: true
+chat_template: jinja-templates/gpt-oss/gpt-oss-harmony.jinja
+force_chat_template: true
+train_on_completions_only: true
+assistant_message_template: "<|start|>assistant"
+use_peft: true
+lora_r: 32
+lora_alpha: 48
+lora_dropout: 0.05
+lora_target_modules: '.*layers\.\d+\.self_attn\.(v_proj|o_proj)'
+use_grouped_gemm: true
+expert_parallel_size: 2
+ep_scope: node
+ep_lazy_loading: true
+dataset:
+  - KaizoTrillhelm/halo-harmony-tool-8k
+test_size: null
+conversation_field: prompt
+tools_field: tools
+packing: false
+max_length: 2048
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+gradient_accumulation_steps: 4
+gradient_checkpointing: false
+max_steps: 120
+learning_rate: 9.0e-05
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 12
+seed: 42
+eval_strategy: steps
+eval_steps: 60
+save_strategy: steps
+save_steps: 120
+save_total_limit: 1
+save_only_model: true
+logging_steps: 10
+report_to: none
+output_dir: /tmp/ft-gpt-oss-v2-ckpt

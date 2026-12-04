@@ -1,35 +1,37 @@
 {
   "platform": "Nebius Token Factory",
-  "endpoint": "https://api.tokenfactory.nebius.com/v1",
+  "endpoint": "https://api.studio.nebius.com/v1",
   "full_benchmark_items_audited": 120,
   "frontier_teacher_rubric_audit": [
     {
       "model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+      "role": "binary_rubric_auditor_only",
       "items_audited": 120,
-      "valid_confirmed": 104,
-      "pass_rate_pct": 86.67,
+      "valid_confirmed": 109,
+      "pass_rate_pct": 90.83,
       "by_pillar": {
-        "c99_systems": "24/24",
-        "epistemic_abstention": "14/30",
-        "exact_alu": "30/30",
-        "general_guardrail": "18/18",
-        "grounded_citation": "18/18"
+        "c99_systems": "23/24",
+        "epistemic_abstention": "24/24",
+        "exact_alu": "24/24",
+        "general_guardrail": "15/24",
+        "grounded_citation": "23/24"
       }
     },
     {
-      "model": "google/gemma-3-27b-it",
+      "model": "openai/gpt-oss-120b",
+      "role": "binary_rubric_auditor_only",
       "items_audited": 120,
-      "valid_confirmed": 74,
-      "pass_rate_pct": 61.67,
+      "valid_confirmed": 61,
+      "pass_rate_pct": 50.83,
       "by_pillar": {
-        "c99_systems": "24/24",
-        "epistemic_abstention": "2/30",
-        "exact_alu": "30/30",
-        "general_guardrail": "0/18",
-        "grounded_citation": "18/18"
+        "c99_systems": "18/24",
+        "epistemic_abstention": "24/24",
+        "exact_alu": "4/24",
+        "general_guardrail": "12/24",
+        "grounded_citation": "3/24"
       }
     }
   ],
   "total_api_requests": 240,
-  "elapsed_seconds": 28.65
+  "elapsed_seconds": 12.69
 }
