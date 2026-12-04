@@ -1,0 +1,39 @@
+# ft-inkling Stage-2: thinkingmachines/Inkling-2-Mini Looped Offline GRPO (1x H200, respects FAMILY.weight_sync_refusal)
+# dataset_sha: 83f19700f8a5b87cbd492707e5f5bdfbc1fa337f
+model_name_or_path: thinkingmachines/Inkling-2-Mini
+pad_token: "<|endoftext|>"
+moe_balancing: none
+dataset:
+  - KaizoTrillhelm/halo-stage2-offline-grpo
+test_size: null
+generate_eval_examples: false
+loss_type: dapo
+initial_min_log_prob: -0.5
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|relative_position_bias|o_proj)\.linear'
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 8
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: true
+max_steps: 50
+learning_rate: 5.0e-06
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 6
+max_prompt_length: 1024
+max_completion_length: 1024
+seed: 42
+eval_strategy: steps
+eval_steps: 25
+save_strategy: steps
+save_steps: 50
+save_total_limit: 1
+save_only_model: true
+logging_steps: 10
+report_to: none
+output_dir: /tmp/ft-inkling-stage2-grpo-ckpt
