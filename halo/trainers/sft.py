@@ -60,23 +60,6 @@ _IMAGE_INPUT_KEYS = (
 )
 
 
-class _UniqueIndexSelect(torch.autograd.Function):
-    """Row gather over strictly unique ``positions``; backward scatters via ``index_copy_`` with zero atomics."""
-
-    @staticmethod
-    def forward(ctx, inp: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
-        ctx.save_for_backward(positions)
-        ctx.num_rows = inp.size(0)
-        return inp.index_select(0, positions)
-
-    @staticmethod
-    def backward(ctx, grad_out: torch.Tensor):
-        (positions,) = ctx.saved_tensors
-        grad_inp = grad_out.new_zeros((ctx.num_rows, *grad_out.shape[1:]))
-        grad_inp.index_copy_(0, positions, grad_out)
-        return grad_inp, None
-
-
 def _hand_trl_a_row_stand_in(ctor_args: tuple, kwargs: dict) -> tuple[tuple, dict, torch.utils.data.Dataset | None]:
     """``(ctor_args, kwargs, rows)``: a map-style torch dataset of collated rows (the token mix) swapped for a one-row
     ``datasets.Dataset`` of its first row, and the dataset to restore after the base init, else ``rows`` None. TRL
@@ -245,16 +228,6 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
         )
         return (loss, outputs) if return_outputs else loss
 
-    def _sft_compact_stream(self, device: torch.device) -> torch.cuda.Stream:
-        streams = getattr(self, "_sft_compact_streams", None)
-        if streams is None:
-            streams = self._sft_compact_streams = {}
-        idx = device.index if device.index is not None else torch.cuda.current_device()
-        stream = streams.get(idx)
-        if stream is None:
-            stream = streams[idx] = torch.cuda.Stream(device=device)
-        return stream
-
     def _sft_projected_model(self, model: nn.Module) -> tuple[ProjectedModel, Callable | None, bool] | None:
         """Cached ``(ProjectedModel, load_balancing_loss_func, accepts_images)`` for hidden-state head compaction."""
         base = base_transformers_model(model)
@@ -293,7 +266,7 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
     def _can_compact_sft_head(
         self, model: nn.Module, inputs: dict, labels: torch.Tensor | None, prediction_loss_only: bool | None
     ) -> bool:
-        if not sft_compact_head_enabled():
+        if not sft_compact_head_enabled() or isinstance(model, nn.DataParallel):
             return False
         if labels is None or not labels.is_cuda or labels.size(1) < 2 or "shift_labels" in inputs:
             return False
@@ -320,7 +293,7 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
         applied = getattr(base.config, LIGER_APPLIED_CONFIG_ATTR, None)
         liger_loss_on = bool(
             self.args.use_liger_kernel
-            or model_type_matches(base.config, "muse_glimmer")
+            or model_type_matches(base.config, "muse_glimmer", "inkling2")
             or (
                 isinstance(applied, dict)
                 and (applied.get("cross_entropy") or applied.get("fused_linear_cross_entropy"))
@@ -366,37 +339,23 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
             backbone_inputs["output_router_logits"] = True
 
         device = labels.device
-        main_stream = torch.cuda.current_stream(device)
-        compact_stream = self._sft_compact_stream(device)
-        compact_stream.wait_stream(main_stream)
-
         shift_labels_flat = labels[:, 1:].reshape(-1)
-        shift_labels_flat.record_stream(compact_stream)
+        active_tokens = (shift_labels_flat != LABEL_IGNORE_INDEX).sum(dtype=torch.long)
         use_num_items = self.model_accepts_loss_kwargs and num_items_in_batch is not None
-        if use_num_items and torch.is_tensor(num_items_in_batch) and num_items_in_batch.is_cuda:
-            num_items_in_batch.record_stream(compact_stream)
-
-        # Overlap .nonzero() compaction on a side stream while the host queues the full decoder backbone.
-        with torch.cuda.stream(compact_stream):
-            active_mask = shift_labels_flat != LABEL_IGNORE_INDEX
-            positions = active_mask.nonzero().squeeze(-1)
-            if use_num_items:
-                denom = (
-                    num_items_in_batch.to(device=device, dtype=torch.float32)
-                    if torch.is_tensor(num_items_in_batch)
-                    else torch.tensor(float(num_items_in_batch), device=device, dtype=torch.float32)
+        if use_num_items:
+            denom = (
+                num_items_in_batch.to(device=device, dtype=torch.float32)
+                if torch.is_tensor(num_items_in_batch)
+                else torch.tensor(float(num_items_in_batch), device=device, dtype=torch.float32)
+            )
+            hf_scale = 1.0
+            if self.args.average_tokens_across_devices:
+                hf_scale = float(
+                    self.args.n_gpu if self.args.n_gpu > 1 else self.accelerator.num_processes // self.get_tp_size()
                 )
-                hf_scale = 1.0
-                if self.args.average_tokens_across_devices:
-                    hf_scale = float(
-                        self.args.n_gpu
-                        if self.args.n_gpu > 1
-                        else self.accelerator.num_processes // self.get_tp_size()
-                    )
-                loss_factor = torch.tensor(hf_scale, device=device, dtype=torch.float32) / denom
-            else:
-                denom = active_mask.sum(dtype=torch.int64).clamp(min=1).to(dtype=torch.float32)
-                loss_factor = denom.reciprocal()
+            loss_factor = torch.tensor(hf_scale, device=device, dtype=torch.float32) / denom.clamp(min=1.0)
+        else:
+            loss_factor = active_tokens.clamp(min=1).to(dtype=torch.float32).reciprocal()
 
         unwrapped = self.accelerator.unwrap_model(model)
         peft_cast = getattr(self, "_peft_has_been_casted_to_bf16", False)
@@ -406,41 +365,25 @@ class DistributedSFTTrainer(DistributedTrainerMixin, SFTTrainer):
         def _forward_compacted(**fwd_inputs):
             with peft_bf16_autocast(peft_cast, self.accelerator.device):
                 backbone_out = projected.backbone(**{**fwd_inputs, "use_cache": False})
-                cur_stream = torch.cuda.current_stream(device)
-                cur_stream.wait_stream(compact_stream)
-                positions.record_stream(cur_stream)
-                loss_factor.record_stream(cur_stream)
-
                 hidden = backbone_out.last_hidden_state
                 projector = projected.head.projector()
                 head_inps = projector.head_inputs(hidden, dropout=training)
                 offset = hidden.size(1) - labels.size(1)
                 shifted_inps = [inp[:, offset:-1, :].reshape(-1, inp.size(-1)) for inp in head_inps]
-                if positions.numel() == 0:
-                    zero_pos = positions.new_zeros(1)
-                    dummy = projector.project(*(_UniqueIndexSelect.apply(inp, zero_pos) for inp in shifted_inps))
-                    ce_loss = dummy.float().sum() * 0.0
-                    head_metrics = CompactedHeadMetrics(
-                        correct=positions.new_zeros((), dtype=torch.long),
-                        tokens=positions.new_zeros((), dtype=torch.long),
-                        entropy_sum=hidden.new_zeros((), dtype=torch.float32),
-                    )
-                else:
-                    active_inps = [_UniqueIndexSelect.apply(inp, positions) for inp in shifted_inps]
-                    active_targets = shift_labels_flat.index_select(0, positions)
-                    adapter_tuples = tuple(
-                        (dropped, ad.lora_a, ad.lora_b, ad.lora_b_bias, ad.scaling)
-                        for ad, dropped in zip(projector.adapters, active_inps[1:], strict=True)
-                    )
-                    ce_loss, head_metrics = compacted_head_loss_and_metrics(
-                        active_inps[0],
-                        active_targets,
-                        projector.weight,
-                        projector.bias,
-                        projector.transform,
-                        loss_factor,
-                        adapters=adapter_tuples,
-                    )
+                adapter_tuples = tuple(
+                    (dropped, ad.lora_a, ad.lora_b, ad.lora_b_bias, ad.scaling)
+                    for ad, dropped in zip(projector.adapters, shifted_inps[1:], strict=True)
+                )
+                ce_loss, head_metrics = compacted_head_loss_and_metrics(
+                    shifted_inps[0],
+                    shift_labels_flat,
+                    projector.weight,
+                    projector.bias,
+                    projector.transform,
+                    loss_factor,
+                    adapters=adapter_tuples,
+                    valid_tokens=active_tokens,
+                )
 
                 if wants_router:
                     router_logits = getattr(backbone_out, "router_logits", None)

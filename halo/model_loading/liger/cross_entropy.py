@@ -321,13 +321,22 @@ def head_token_ce_sum(model: nn.Module, *, fused: bool) -> Callable[..., torch.T
     return score
 
 
-# A 4096-row tile runs 1 pass of weight/d_weight HBM reads at <=4k context while capping bf16 logits at ~1 GiB.
+# Cap each bf16/fp16 head logits tile at 2 GiB (4096 rows up to 262,144 vocab) so GEMMs stay Tensor-Core compute-bound.
 SFT_HEAD_TILE_ROWS = 4096
+SFT_HEAD_MAX_TILE_BYTES = 2 * 1024 * 1024 * 1024
+
+
+def sft_head_tile_rows(vocab_size: int) -> int:
+    if vocab_size <= 0:
+        return SFT_HEAD_TILE_ROWS
+    max_rows = SFT_HEAD_MAX_TILE_BYTES // (2 * vocab_size)
+    aligned = max(512, (max_rows // 256) * 256)
+    return min(SFT_HEAD_TILE_ROWS, aligned)
 
 
 @dataclass(frozen=True)
 class CompactedHeadMetrics:
-    """Detached GPU counters from a compacted SFT head forward; read by ``_record_loss_metrics`` with no host sync."""
+    """Detached GPU counters from a tiled SFT head forward; read by ``_record_loss_metrics`` with no host sync."""
 
     correct: torch.Tensor
     tokens: torch.Tensor
@@ -335,7 +344,7 @@ class CompactedHeadMetrics:
 
 
 class _TiledCompactedHeadCE(torch.autograd.Function):
-    """4096-row tiled GEMM + 1-pass bf16-in-place Triton CE, accuracy, entropy and grad over compacted rows."""
+    """4096-row tiled GEMM + 1-pass bf16-in-place Triton CE, accuracy, entropy and grad with multiple-of-8 vocab alignment."""
 
     @staticmethod
     def forward(
@@ -350,6 +359,10 @@ class _TiledCompactedHeadCE(torch.autograd.Function):
         tile_rows: int,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         n_rows = targets.numel()
+        v_orig = weight.size(0)
+        pad_rows = (-v_orig) % 8 if bias is None else 0
+        w_gemm = F.pad(weight, (0, 0, 0, pad_rows)) if pad_rows else weight
+
         need_d_scaled = scaled.requires_grad
         need_d_weight = weight.requires_grad
         need_d_bias = bias is not None and bias.requires_grad
@@ -368,58 +381,40 @@ class _TiledCompactedHeadCE(torch.autograd.Function):
             end = min(start + tile_rows, n_rows)
             h_tile = scaled[start:end]
             t_tile = targets[start:end]
-            raw = F.linear(h_tile, weight, bias)
+            raw = F.linear(h_tile, w_gemm, bias)
             if not raw.is_contiguous():
                 raw = raw.contiguous()
             compute_dtype = raw.dtype
-
-            if compute_dtype in (torch.bfloat16, torch.float16):
-                tile_loss, tile_corr, tile_ent = fused_bf16_ce_metrics_bwd(
-                    raw,
-                    t_tile,
-                    factor_fp32,
-                    logit_scale=logit_scale,
-                    softcap=softcap,
-                    write_grad=need_grad,
-                )
-                loss_sum = loss_sum + tile_loss
-                corr_sum = corr_sum + tile_corr
-                ent_sum = ent_sum + tile_ent
-                grad_c = raw
-            else:
-                # fp32 master head without autocast: exact fp32 fused kernel fallback.
-                raw_bf16 = raw.to(torch.bfloat16)
-                tile_loss, tile_corr, tile_ent = fused_bf16_ce_metrics_bwd(
-                    raw_bf16,
-                    t_tile,
-                    factor_fp32,
-                    logit_scale=logit_scale,
-                    softcap=softcap,
-                    write_grad=need_grad,
-                )
-                loss_sum = loss_sum + tile_loss
-                corr_sum = corr_sum + tile_corr
-                ent_sum = ent_sum + tile_ent
-                grad_c = raw_bf16.to(compute_dtype) if need_grad else raw
-                del raw_bf16
+            tile_loss, tile_corr, tile_ent = fused_bf16_ce_metrics_bwd(
+                raw,
+                t_tile,
+                factor_fp32,
+                logit_scale=logit_scale,
+                softcap=softcap,
+                valid_vocab=v_orig,
+                write_grad=need_grad,
+            )
+            loss_sum = loss_sum + tile_loss
+            corr_sum = corr_sum + tile_corr
+            ent_sum = ent_sum + tile_ent
+            grad_c = raw
 
             if need_grad:
-                if need_d_bias:
-                    d_bias.add_(grad_c.float().sum(dim=0))
-                w_c = weight if weight.dtype == compute_dtype else weight.to(compute_dtype)
-                h_c = h_tile if h_tile.dtype == compute_dtype else h_tile.to(compute_dtype)
+                if d_bias is not None:
+                    d_bias.add_(grad_c[:, :v_orig].float().sum(dim=0))
                 if need_d_scaled:
-                    if d_scaled.dtype == compute_dtype:
-                        torch.matmul(grad_c, w_c, out=d_scaled[start:end])
-                    else:
-                        d_scaled[start:end].copy_((grad_c @ w_c).to(d_scaled.dtype))
+                    w_c = w_gemm if w_gemm.dtype == compute_dtype else w_gemm.to(compute_dtype)
+                    torch.mm(grad_c, w_c, out=d_scaled[start:end])
                 if need_d_weight:
+                    h_c = h_tile if h_tile.dtype == compute_dtype else h_tile.to(compute_dtype)
                     if d_weight is None:
                         d_weight = torch.mm(grad_c.t(), h_c)
                     else:
                         d_weight.addmm_(grad_c.t(), h_c)
             del raw, grad_c
 
+        if d_weight is not None and pad_rows:
+            d_weight = d_weight[:v_orig]
         d_weight_out = None if d_weight is None else d_weight.to(weight.dtype)
         d_bias_out = None if d_bias is None else d_bias.to(bias.dtype)
         ctx.save_for_backward(d_scaled, d_weight_out, d_bias_out)
@@ -442,7 +437,7 @@ class _TiledCompactedHeadCE(torch.autograd.Function):
 
 
 class _TiledGeneralHeadCE(torch.autograd.Function):
-    """Tile-by-tile autograd head CE for softcapped heads, LoRA on ``lm_head``, and CPU tests."""
+    """Tile-by-tile autograd head CE for LoRA on ``lm_head`` and CPU tests."""
 
     @staticmethod
     def forward(
@@ -456,10 +451,8 @@ class _TiledGeneralHeadCE(torch.autograd.Function):
         tile_rows: int,
         *tensors: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        # ``tensors`` layout: scaled, weight, [bias], then per adapter: dropped, lora_a, lora_b, [lora_b_bias].
         cursor = 2 + int(has_bias)
-        scaled = tensors[0]
-        weight = tensors[1]
+        scaled, weight = tensors[0], tensors[1]
         bias = tensors[2] if has_bias else None
         adapter_specs = []
         for scaling, a_has_bias in zip(adapter_scalings, adapter_has_bias, strict=True):
@@ -474,7 +467,6 @@ class _TiledGeneralHeadCE(torch.autograd.Function):
         loss_sum = torch.zeros((), device=scaled.device, dtype=torch.float32)
         corr_sum = torch.zeros((), device=scaled.device, dtype=torch.long)
         ent_sum = torch.zeros((), device=scaled.device, dtype=torch.float32)
-
         grads: list[torch.Tensor | None] = [torch.zeros_like(t) if t.requires_grad else None for t in tensors]
         any_grad = any(t.requires_grad for t in tensors)
 
@@ -483,28 +475,22 @@ class _TiledGeneralHeadCE(torch.autograd.Function):
             t_tile = targets[start:end]
             with torch.enable_grad():
                 h_leaf = scaled[start:end].detach().requires_grad_(scaled.requires_grad)
-                drop_leaves = [
-                    spec[0][start:end].detach().requires_grad_(spec[0].requires_grad) for spec in adapter_specs
-                ]
+                drop_leaves = [s[0][start:end].detach().requires_grad_(s[0].requires_grad) for s in adapter_specs]
                 logits = F.linear(h_leaf, weight, bias)
                 out_dtype = logits.dtype
-                for (
-                    (_, lora_a, lora_b, lora_b_bias, scaling),
-                    d_leaf,
-                ) in zip(adapter_specs, drop_leaves, strict=True):
-                    delta = F.linear(F.linear(d_leaf, lora_a), lora_b, lora_b_bias)
-                    logits = logits + delta * scaling
+                for (_, lora_a, lora_b, lora_b_bias, scaling), d_leaf in zip(adapter_specs, drop_leaves, strict=True):
+                    logits = logits + F.linear(F.linear(d_leaf, lora_a), lora_b, lora_b_bias) * scaling
                 logits = transform.scale_logits(logits.to(out_dtype))
-
                 with torch.no_grad():
-                    corr_sum = corr_sum + (logits.argmax(dim=-1) == t_tile).sum()
-                    ent_sum = ent_sum + entropy_from_logits(logits).float().sum()
-
-                tile_loss = liger_cross_entropy(logits.float(), t_tile, reduction="sum") * factor_fp32
+                    valid = t_tile != LABEL_IGNORE_INDEX
+                    corr_sum = corr_sum + ((logits.argmax(dim=-1) == t_tile) & valid).sum()
+                    ent_sum = ent_sum + (entropy_from_logits(logits).float() * valid).sum()
+                tile_loss = (
+                    F.cross_entropy(logits.float(), t_tile, ignore_index=LABEL_IGNORE_INDEX, reduction="sum")
+                    * factor_fp32
+                )
                 loss_sum = loss_sum + tile_loss.detach()
-
                 if any_grad and tile_loss.requires_grad:
-                    # Build exact leaf list matching ``tensors`` slot order.
                     slot_leaves: list[tuple[int, slice | None, torch.Tensor]] = []
                     if h_leaf.requires_grad:
                         slot_leaves.append((0, slice(start, end), h_leaf))
@@ -513,23 +499,22 @@ class _TiledGeneralHeadCE(torch.autograd.Function):
                     if has_bias and bias.requires_grad:
                         slot_leaves.append((2, None, bias))
                     slot = 2 + int(has_bias)
-                    for (
-                        (_, lora_a, lora_b, lora_b_bias, _),
-                        a_has_bias,
-                        d_leaf,
-                    ) in zip(adapter_specs, adapter_has_bias, drop_leaves, strict=True):
+                    for (_, lora_a, lora_b, lora_b_bias, _), a_has_b, d_leaf in zip(
+                        adapter_specs, adapter_has_bias, drop_leaves, strict=True
+                    ):
                         if d_leaf.requires_grad:
                             slot_leaves.append((slot, slice(start, end), d_leaf))
                         if lora_a.requires_grad:
                             slot_leaves.append((slot + 1, None, lora_a))
                         if lora_b.requires_grad:
                             slot_leaves.append((slot + 2, None, lora_b))
-                        if a_has_bias and lora_b_bias.requires_grad:
+                        if a_has_b and lora_b_bias.requires_grad:
                             slot_leaves.append((slot + 3, None, lora_b_bias))
-                        slot += 3 + int(a_has_bias)
+                        slot += 3 + int(a_has_b)
                     if slot_leaves:
-                        leaf_grads = torch.autograd.grad(tile_loss, [item[2] for item in slot_leaves])
-                        for (idx, row_slice, _), g in zip(slot_leaves, leaf_grads, strict=True):
+                        for (idx, row_slice, _), g in zip(
+                            slot_leaves, torch.autograd.grad(tile_loss, [it[2] for it in slot_leaves]), strict=True
+                        ):
                             if row_slice is not None:
                                 grads[idx][row_slice].copy_(g)
                             else:
@@ -558,10 +543,13 @@ def compacted_head_loss_and_metrics(
     loss_factor: torch.Tensor,
     *,
     adapters: tuple[tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor | None, float], ...] = (),
-    tile_rows: int = SFT_HEAD_TILE_ROWS,
+    tile_rows: int | None = None,
+    valid_tokens: torch.Tensor | None = None,
 ) -> tuple[torch.Tensor, CompactedHeadMetrics]:
-    """Normalized cross-entropy and GPU metrics over ``N_active >= 1`` supervised positions in ``tile_rows`` chunks."""
-    tokens = torch.tensor(targets_active.numel(), device=targets_active.device, dtype=torch.long)
+    """Normalized cross-entropy and GPU metrics over ``targets_active`` in VRAM-bounded ``tile_rows`` chunks with zero
+    host synchronization; rows holding ``LABEL_IGNORE_INDEX`` contribute zero loss, metrics and gradients."""
+    resolved_tile_rows = sft_head_tile_rows(weight.size(0)) if tile_rows is None else tile_rows
+    tokens = valid_tokens if valid_tokens is not None else (targets_active != LABEL_IGNORE_INDEX).sum(dtype=torch.long)
     if scaled_active.is_cuda and not adapters:
         loss, corr, ent = _TiledCompactedHeadCE.apply(
             scaled_active,
@@ -571,7 +559,7 @@ def compacted_head_loss_and_metrics(
             loss_factor,
             transform.logit_scale,
             transform.softcap,
-            tile_rows,
+            resolved_tile_rows,
         )
         return loss, CompactedHeadMetrics(correct=corr, tokens=tokens, entropy_sum=ent)
 
@@ -594,7 +582,7 @@ def compacted_head_loss_and_metrics(
         tuple(scalings),
         bias is not None,
         tuple(has_b_biases),
-        tile_rows,
+        resolved_tile_rows,
         *flat_tensors,
     )
     return loss, CompactedHeadMetrics(correct=corr, tokens=tokens, entropy_sum=ent)
