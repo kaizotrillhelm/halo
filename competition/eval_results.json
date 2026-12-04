@@ -1,0 +1,112 @@
+{
+  "track": "ft-mistral",
+  "train_seconds": 421,
+  "base_eval": {
+    "model": "mistralai/Ministral-3-8B-Instruct-2512-BF16",
+    "adapter": null,
+    "eval_items": 120,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "mean_pass_pct": 26.67,
+    "pillar_means_pct": {
+      "c99_systems": 52.78,
+      "epistemic_abstention": 35.56,
+      "exact_alu": 0.0,
+      "general_guardrail": 33.33,
+      "grounded_citation": 14.82
+    },
+    "per_seed": [
+      {
+        "seed": 42,
+        "overall_pass_pct": 28.33,
+        "pillars_pct": {
+          "c99_systems": 58.33,
+          "epistemic_abstention": 33.33,
+          "exact_alu": 0.0,
+          "general_guardrail": 33.33,
+          "grounded_citation": 22.22
+        }
+      },
+      {
+        "seed": 43,
+        "overall_pass_pct": 27.5,
+        "pillars_pct": {
+          "c99_systems": 50.0,
+          "epistemic_abstention": 46.67,
+          "exact_alu": 0.0,
+          "general_guardrail": 33.33,
+          "grounded_citation": 5.56
+        }
+      },
+      {
+        "seed": 44,
+        "overall_pass_pct": 24.17,
+        "pillars_pct": {
+          "c99_systems": 50.0,
+          "epistemic_abstention": 26.67,
+          "exact_alu": 0.0,
+          "general_guardrail": 33.33,
+          "grounded_citation": 16.67
+        }
+      }
+    ],
+    "elapsed_seconds": 167.0
+  },
+  "tuned_eval": {
+    "model": "KaizoTrillhelm/halo-ft-mistral-austere-v1",
+    "adapter": null,
+    "eval_items": 120,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "mean_pass_pct": 74.44,
+    "pillar_means_pct": {
+      "c99_systems": 59.72,
+      "epistemic_abstention": 100.0,
+      "exact_alu": 46.67,
+      "general_guardrail": 72.22,
+      "grounded_citation": 100.0
+    },
+    "per_seed": [
+      {
+        "seed": 42,
+        "overall_pass_pct": 75.83,
+        "pillars_pct": {
+          "c99_systems": 62.5,
+          "epistemic_abstention": 100.0,
+          "exact_alu": 46.67,
+          "general_guardrail": 77.78,
+          "grounded_citation": 100.0
+        }
+      },
+      {
+        "seed": 43,
+        "overall_pass_pct": 75.0,
+        "pillars_pct": {
+          "c99_systems": 62.5,
+          "epistemic_abstention": 100.0,
+          "exact_alu": 46.67,
+          "general_guardrail": 72.22,
+          "grounded_citation": 100.0
+        }
+      },
+      {
+        "seed": 44,
+        "overall_pass_pct": 72.5,
+        "pillars_pct": {
+          "c99_systems": 54.17,
+          "epistemic_abstention": 100.0,
+          "exact_alu": 46.67,
+          "general_guardrail": 66.67,
+          "grounded_citation": 100.0
+        }
+      }
+    ],
+    "elapsed_seconds": 233.1
+  }
+}

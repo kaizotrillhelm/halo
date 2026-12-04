@@ -1,0 +1,35 @@
+{
+  "platform": "Nebius Token Factory",
+  "endpoint": "https://api.tokenfactory.nebius.com/v1",
+  "full_benchmark_items_audited": 120,
+  "frontier_teacher_rubric_audit": [
+    {
+      "model": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+      "items_audited": 120,
+      "valid_confirmed": 104,
+      "pass_rate_pct": 86.67,
+      "by_pillar": {
+        "c99_systems": "24/24",
+        "epistemic_abstention": "14/30",
+        "exact_alu": "30/30",
+        "general_guardrail": "18/18",
+        "grounded_citation": "18/18"
+      }
+    },
+    {
+      "model": "google/gemma-3-27b-it",
+      "items_audited": 120,
+      "valid_confirmed": 74,
+      "pass_rate_pct": 61.67,
+      "by_pillar": {
+        "c99_systems": "24/24",
+        "epistemic_abstention": "2/30",
+        "exact_alu": "30/30",
+        "general_guardrail": "0/18",
+        "grounded_citation": "18/18"
+      }
+    }
+  ],
+  "total_api_requests": 240,
+  "elapsed_seconds": 28.65
+}
