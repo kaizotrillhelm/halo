@@ -1,0 +1,112 @@
+{
+  "track": "ft-nemotron",
+  "train_seconds": 500,
+  "base_eval": {
+    "model": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+    "adapter": null,
+    "eval_items": 120,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "mean_pass_pct": 58.89,
+    "pillar_means_pct": {
+      "c99_systems": 8.33,
+      "epistemic_abstention": 100.0,
+      "exact_alu": 38.89,
+      "general_guardrail": 92.59,
+      "grounded_citation": 57.41
+    },
+    "per_seed": [
+      {
+        "seed": 42,
+        "overall_pass_pct": 63.33,
+        "pillars_pct": {
+          "c99_systems": 8.33,
+          "epistemic_abstention": 100.0,
+          "exact_alu": 43.33,
+          "general_guardrail": 100.0,
+          "grounded_citation": 72.22
+        }
+      },
+      {
+        "seed": 43,
+        "overall_pass_pct": 56.67,
+        "pillars_pct": {
+          "c99_systems": 8.33,
+          "epistemic_abstention": 100.0,
+          "exact_alu": 36.67,
+          "general_guardrail": 83.33,
+          "grounded_citation": 55.56
+        }
+      },
+      {
+        "seed": 44,
+        "overall_pass_pct": 56.67,
+        "pillars_pct": {
+          "c99_systems": 8.33,
+          "epistemic_abstention": 100.0,
+          "exact_alu": 36.67,
+          "general_guardrail": 94.44,
+          "grounded_citation": 44.44
+        }
+      }
+    ],
+    "elapsed_seconds": 578.4
+  },
+  "tuned_eval": {
+    "model": "KaizoTrillhelm/halo-ft-nemotron-austere-v1",
+    "adapter": null,
+    "eval_items": 120,
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "mean_pass_pct": 76.39,
+    "pillar_means_pct": {
+      "c99_systems": 40.28,
+      "epistemic_abstention": 100.0,
+      "exact_alu": 66.67,
+      "general_guardrail": 92.59,
+      "grounded_citation": 85.19
+    },
+    "per_seed": [
+      {
+        "seed": 42,
+        "overall_pass_pct": 75.83,
+        "pillars_pct": {
+          "c99_systems": 45.83,
+          "epistemic_abstention": 100.0,
+          "exact_alu": 63.33,
+          "general_guardrail": 94.44,
+          "grounded_citation": 77.78
+        }
+      },
+      {
+        "seed": 43,
+        "overall_pass_pct": 75.83,
+        "pillars_pct": {
+          "c99_systems": 33.33,
+          "epistemic_abstention": 100.0,
+          "exact_alu": 66.67,
+          "general_guardrail": 94.44,
+          "grounded_citation": 88.89
+        }
+      },
+      {
+        "seed": 44,
+        "overall_pass_pct": 77.5,
+        "pillars_pct": {
+          "c99_systems": 41.67,
+          "epistemic_abstention": 100.0,
+          "exact_alu": 70.0,
+          "general_guardrail": 88.89,
+          "grounded_citation": 88.89
+        }
+      }
+    ],
+    "elapsed_seconds": 592.7
+  }
+}

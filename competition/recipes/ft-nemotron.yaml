@@ -1,0 +1,35 @@
+# ft-nemotron: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 Austere Engineering LoRA SFT (EP=2, 2x H200)
+model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+moe_balancing: none
+expert_parallel_size: 2
+fp32_grad_reduce: true
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.0
+lora_target_modules: '.*layers\.\d+\.mixer\.(q_proj|k_proj|v_proj|o_proj|in_proj|out_proj)'
+pad_token: "<unk>"
+train_on_completions_only: true
+assistant_message_template: "<|im_start|>assistant\n"
+dataset:
+  - KaizoTrillhelm/halo-austere-curriculum-v1
+conversation_field: prompt
+packing: false
+max_length: 1536
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+gradient_accumulation_steps: 4
+num_train_epochs: 2.0
+learning_rate: 1.5e-04
+lr_scheduler_type: cosine
+warmup_steps: 20
+seed: 42
+eval_strategy: steps
+eval_steps: 60
+save_strategy: epoch
+save_total_limit: 1
+save_only_model: true
+remove_unused_columns: false
+logging_steps: 10
+report_to: none
+output_dir: /tmp/ft-nemotron-ckpt
