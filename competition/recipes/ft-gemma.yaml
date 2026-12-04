@@ -1,0 +1,41 @@
+# ft-gemma: google/gemma-4-26B-A4B-it Austere Field-Engineering & Epistemic Safety LoRA SFT (EP=2, 2x H200)
+model_name_or_path: google/gemma-4-26B-A4B-it
+model_revision: 4d7ae4984b7db7de8f8457170b3f1a419ee76d52
+moe_balancing: none
+fp32_experts: false
+attn_implementation: sdpa
+use_liger_kernel: true
+train_on_completions_only: true
+assistant_message_template: "<|turn>model\n"
+pad_token: "<pad>"
+use_peft: true
+lora_r: 32
+lora_alpha: 64
+lora_dropout: 0.0
+lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
+remove_unused_columns: false
+use_grouped_gemm: true
+ep_lazy_loading: true
+expert_parallel_size: 2
+dataset:
+  - KaizoTrillhelm/halo-austere-curriculum-v1
+conversation_field: prompt
+packing: false
+max_length: 1536
+per_device_train_batch_size: 2
+per_device_eval_batch_size: 2
+gradient_accumulation_steps: 4
+gradient_checkpointing: false
+num_train_epochs: 2.0
+learning_rate: 1.5e-04
+lr_scheduler_type: cosine
+warmup_steps: 20
+seed: 42
+eval_strategy: steps
+eval_steps: 60
+save_strategy: epoch
+save_total_limit: 1
+save_only_model: true
+logging_steps: 10
+report_to: none
+output_dir: /tmp/ft-gemma-ckpt
