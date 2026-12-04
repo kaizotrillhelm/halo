@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_EVAL = ROOT / "03_platform_and_data_tracks/nebius_openrouter_curriculum/dataset_v1/eval_fresh_120.jsonl"
 DEFAULT_OUT = ROOT / "03_platform_and_data_tracks/nebius_openrouter_curriculum/nebius_audit_report.json"
-API_BASE = "https://api.tokenfactory.nebius.com/v1"
+API_BASE = "https://api.studio.nebius.com/v1"
 VERDICT_TOKEN_RE = re.compile(r"\b(VALID|INVALID)\b", re.IGNORECASE)
 
 
@@ -76,7 +76,7 @@ def main() -> None:
     api_key = os.environ["NEBIUS_API_KEY"].strip().strip('"').strip("'")
 
     eval_rows = [json.loads(line) for line in args.eval_jsonl.read_text(encoding="utf-8").splitlines() if line.strip()]
-    teachers = ("Qwen/Qwen3-30B-A3B-Instruct-2507", "google/gemma-3-27b-it")
+    teachers = ("Qwen/Qwen3-30B-A3B-Instruct-2507", "openai/gpt-oss-120b")
 
     def check_one(args_tuple: tuple[str, dict]) -> tuple[str, str, int]:
         teacher_model, item = args_tuple
@@ -86,7 +86,7 @@ def main() -> None:
             {
                 "model": teacher_model,
                 "messages": [{"role": "user", "content": prompt_q}],
-                "max_tokens": 32,
+                "max_tokens": 256,
                 "temperature": 0.0,
             },
             api_key,
