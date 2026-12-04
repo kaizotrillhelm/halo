@@ -1,0 +1,181 @@
+{
+  "schema": "halo_firecrawl_shelf_manifest_v1",
+  "generated_utc": "2026-12-02T17:19:14Z",
+  "global_merkle_root": "569b99561bde4a6c1e95da83ddc21d6cd1fd15fb8c7ba9fac94a98001e2ff080",
+  "total_sources": 10,
+  "total_chunks": 176,
+  "firecrawl_api_calls_this_run": 0,
+  "sqlite_cache_hits_this_run": 10,
+  "engram_mmap_median_lookup_ns": 4.2,
+  "engram_table": {
+    "schema": "HALO_SHELF_ENGRAM_V1",
+    "capacity": 8192,
+    "entry_count": 3410,
+    "max_probe_distance": 5,
+    "merkle_root": "569b99561bde4a6c1e95da83ddc21d6cd1fd15fb8c7ba9fac94a98001e2ff080",
+    "table_bytes": 262208,
+    "payload_bytes": 547240,
+    "sample_anchors": [
+      "01_austere_health_triage#9b8db3196290fafd",
+      "flag https://www.cdc.gov/templatepackage/5.0/img/uswds/us_flag_small.png an",
+      "01_austere_health_triage:https://www.cdc.gov/templatepackage/5.0/img/uswds/us_flag_small.png",
+      "gov-notice https://www.cdc.gov/templatepackage/5.0/img/uswds/icon-dot-gov.svg official",
+      "01_austere_health_triage:https://www.cdc.gov/templatepackage/5.0/img/uswds/icon-dot-gov.svg",
+      "states. https://www.cdc.gov/templatepackage/5.0/img/uswds/icon-https.svg secure",
+      "01_austere_health_triage:https://www.cdc.gov/templatepackage/5.0/img/uswds/icon-https.svg",
+      "in 10 seconds",
+      "01_austere_health_triage:10",
+      "skip directly to",
+      "directly to site",
+      "to site content",
+      "site content https://www.cdc.gov/water-emergency/about/how-to-make-water-safe-in-an-emergency.html",
+      "content https://www.cdc.gov/water-emergency/about/how-to-make-water-safe-in-an-emergency.html content",
+      "https://www.cdc.gov/water-emergency/about/how-to-make-water-safe-in-an-emergency.html content skip",
+      "content skip directly"
+    ]
+  },
+  "shelves": {
+    "01_austere_health_triage": {
+      "chunk_count": 2,
+      "merkle_root": "b60dff45cda552677080cccc7ff6a04a9ab60689e9deb6d8da1904c6b4af7465",
+      "kvcart_file": "cartridges/01_austere_health_triage.kvcart",
+      "kvcart_payload_sha256": "8f8c656e3e6df24015f7bc05da91ac9b15e9ddb0675eac5aa7268b7784a7a8d9"
+    },
+    "02_water_arid_ag": {
+      "chunk_count": 9,
+      "merkle_root": "e13e479c03dab067f5eaa49ca723fc5c2e37c8c94e9171d2be47b99b3f7aee58",
+      "kvcart_file": "cartridges/02_water_arid_ag.kvcart",
+      "kvcart_payload_sha256": "0292d5ee4dc41e16cea62435092b1a0212143be5ea50e6f265307f750018c2e9"
+    },
+    "03_power_obd2_repair": {
+      "chunk_count": 47,
+      "merkle_root": "6d21863a1566c200df416ff45623290e9b57ef8c87fcf6064d095a17974ae848",
+      "kvcart_file": "cartridges/03_power_obd2_repair.kvcart",
+      "kvcart_payload_sha256": "def2d674e49e40f18d014806e2b94faccfe467be61cf91470098286def32fa09"
+    },
+    "04_regulatory_ada_statutes": {
+      "chunk_count": 58,
+      "merkle_root": "1116439e07be004da4c0c0f9c1c35acc39ed89b72fd2707a87b26ff1c4446cf6",
+      "kvcart_file": "cartridges/04_regulatory_ada_statutes.kvcart",
+      "kvcart_payload_sha256": "bb11c98f7be18e75f57f7caeb53ef7eb7a6c5649c31256636a128f2f2a6f5ede"
+    },
+    "05_open_stem_webgl_simd": {
+      "chunk_count": 60,
+      "merkle_root": "69830859d827f16596eae37aa905814655ca40b3b880145380c53289d1199af3",
+      "kvcart_file": "cartridges/05_open_stem_webgl_simd.kvcart",
+      "kvcart_payload_sha256": "d91099505c7ab8b71bf83f6009a09c2817713af44da0a5a9aec2d9f9e3465016"
+    }
+  },
+  "sources": [
+    {
+      "shelf_id": "01_austere_health_triage",
+      "title": "CDC Making Water Safe in an Emergency (Boiling, Chlorination & Filtration Dosing)",
+      "source_url": "https://www.cdc.gov/water-emergency/about/how-to-make-water-safe-in-an-emergency.html",
+      "retrieval_timestamp_utc": "2026-12-02T17:12:53Z",
+      "license_spdx": "CC0-1.0",
+      "license_url": "https://www.usa.gov/government-works",
+      "markdown_sha256": "4a15fa84e29c1da604c95fa2c7e1de9a5dddccd4f7a564bfd13fb6fd02e76020",
+      "chunk_count": 1,
+      "cached": true
+    },
+    {
+      "shelf_id": "01_austere_health_triage",
+      "title": "CDC Austere Disaster Hypothermia & Cold-Exposure Triage Guidance",
+      "source_url": "https://www.cdc.gov/natural-disasters/safety/preventing-hypothermia.html",
+      "retrieval_timestamp_utc": "2026-12-02T17:12:59Z",
+      "license_spdx": "CC0-1.0",
+      "license_url": "https://www.usa.gov/government-works",
+      "markdown_sha256": "ada9405b1dfabb3395cd822bc699aee122356b510046d94a8d1b2c9ab4ba3379",
+      "chunk_count": 1,
+      "cached": true
+    },
+    {
+      "shelf_id": "02_water_arid_ag",
+      "title": "US EPA Emergency Disinfection of Drinking Water (Sodium Hypochlorite PPM Tables)",
+      "source_url": "https://www.epa.gov/ground-water-and-drinking-water/emergency-disinfection-drinking-water",
+      "retrieval_timestamp_utc": "2026-12-02T17:13:05Z",
+      "license_spdx": "CC0-1.0",
+      "license_url": "https://www.usa.gov/government-works",
+      "markdown_sha256": "c6b195c7dc62fef375608e731236f0e955117222781dc35be4e4f252a9424c83",
+      "chunk_count": 4,
+      "cached": true
+    },
+    {
+      "shelf_id": "02_water_arid_ag",
+      "title": "USDA APHIS Asian Citrus Psyllid (ACP) & HLB Quarantine Diagnostics",
+      "source_url": "https://www.aphis.usda.gov/plant-pests-diseases/citrus-diseases/citrus-greening-and-asian-citrus-psyllid",
+      "retrieval_timestamp_utc": "2026-12-02T17:13:13Z",
+      "license_spdx": "CC0-1.0",
+      "license_url": "https://www.usa.gov/government-works",
+      "markdown_sha256": "040f52170fef779192be4a4141a7d7b8fa7430848776775d12373bb5c822f687",
+      "chunk_count": 5,
+      "cached": true
+    },
+    {
+      "shelf_id": "03_power_obd2_repair",
+      "title": "SAE J1979 Standard Read-Only Mode 01 OBD-II Sensor PID Formulas & Byte Tables",
+      "source_url": "https://en.wikipedia.org/wiki/OBD-II_PIDs",
+      "retrieval_timestamp_utc": "2026-12-02T17:13:17Z",
+      "license_spdx": "CC-BY-SA-4.0",
+      "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "markdown_sha256": "263422049afa7704abfa750d45f9d183edb84d34a0b8f8f444534b261d3c77e1",
+      "chunk_count": 35,
+      "cached": true
+    },
+    {
+      "shelf_id": "03_power_obd2_repair",
+      "title": "US DOE Solar Photovoltaic Sizing & Balance-of-System Reference",
+      "source_url": "https://www.energy.gov/eere/solar/homeowners-guide-going-solar",
+      "retrieval_timestamp_utc": "2026-12-02T17:13:28Z",
+      "license_spdx": "CC0-1.0",
+      "license_url": "https://www.usa.gov/government-works",
+      "markdown_sha256": "aff1f91453b3c790dcb6a4d415e3eae98fcb3ee5e41b0d91f52f133b2b54f0b1",
+      "chunk_count": 12,
+      "cached": true
+    },
+    {
+      "shelf_id": "04_regulatory_ada_statutes",
+      "title": "DOJ ADA Title II 28 CFR Part 35 Web & Mobile App Accessibility Rule (WCAG 2.1 Level AA)",
+      "source_url": "https://www.ada.gov/resources/2024-03-08-web-rule/",
+      "retrieval_timestamp_utc": "2026-12-02T17:13:29Z",
+      "license_spdx": "CC0-1.0",
+      "license_url": "https://www.usa.gov/government-works",
+      "markdown_sha256": "4cb101ca5988776c96042db2b68967843ef5cca6fe50250b1bb61849f7db6741",
+      "chunk_count": 18,
+      "cached": true
+    },
+    {
+      "shelf_id": "04_regulatory_ada_statutes",
+      "title": "W3C Web Content Accessibility Guidelines (WCAG) 2.1 Normative Specification",
+      "source_url": "https://www.w3.org/TR/WCAG21/",
+      "retrieval_timestamp_utc": "2026-12-02T17:13:36Z",
+      "license_spdx": "W3C-20150513",
+      "license_url": "https://www.w3.org/Consortium/Legal/2015/doc-license",
+      "markdown_sha256": "f4604184ceeda27ba8c1f81fe4d254dc42d5417910f4292ee80d643d2d8c9abf",
+      "chunk_count": 40,
+      "cached": true
+    },
+    {
+      "shelf_id": "05_open_stem_webgl_simd",
+      "title": "WebAssembly 128-bit Packed SIMD Specification & Opcode Semantics",
+      "source_url": "https://github.com/WebAssembly/simd/blob/master/proposals/simd/SIMD.md",
+      "retrieval_timestamp_utc": "2026-12-02T17:13:43Z",
+      "license_spdx": "Apache-2.0",
+      "license_url": "https://www.apache.org/licenses/LICENSE-2.0",
+      "markdown_sha256": "838d95293f82903ec50b213e49ea5fba0a20fcd3e2e95f476942c5393021b5a4",
+      "chunk_count": 20,
+      "cached": true
+    },
+    {
+      "shelf_id": "05_open_stem_webgl_simd",
+      "title": "Khronos WebGL 2.0 Specification (State Machine & GLSL ES 3.00 Binding Rules)",
+      "source_url": "https://registry.khronos.org/webgl/specs/latest/2.0/",
+      "retrieval_timestamp_utc": "2026-12-02T17:13:50Z",
+      "license_spdx": "CC-BY-4.0",
+      "license_url": "https://registry.khronos.org/webgl/specs/latest/2.0/",
+      "markdown_sha256": "b1c2f5396eb9405775a67837f255ae7549124235edf642aa86776cd7324b2bef",
+      "chunk_count": 40,
+      "cached": true
+    }
+  ]
+}
