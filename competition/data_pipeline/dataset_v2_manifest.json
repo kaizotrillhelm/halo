@@ -1,0 +1,119 @@
+{
+  "schema": "halo_v11_7dialect_industrial_curriculum_v2",
+  "text_sft_rows": {
+    "train": 8000,
+    "validation": 800
+  },
+  "vlm_sft_rows": {
+    "train": 1200,
+    "validation": 120
+  },
+  "stage2_smpo_rows": {
+    "train": 1600,
+    "validation": 160
+  },
+  "stage2_offline_grpo_rows": {
+    "train": 1200,
+    "validation": 120
+  },
+  "c99_and_z3_verification": {
+    "c99_templates_verified": 4,
+    "z3_qf_bv_unsat_proved": true
+  },
+  "step6_csg_telemetry_reference": {
+    "step6_valid": true,
+    "accuracy_delta_pp": 100.0,
+    "token_compression_x": 7.09,
+    "latency_speedup_x": 6.83
+  },
+  "firecrawl_merkle_root": "569b99561bde4a6c1e95da83ddc21d6cd1fd15fb8c7ba9fac94a98001e2ff080",
+  "contamination_sweeps": {
+    "train_vs_val": {
+      "ok": true,
+      "sha256_clones": 0,
+      "unstripped_8gram_hits": 0,
+      "simhash_near_duplicates": 0
+    },
+    "train_vs_eval600": {
+      "ok": true,
+      "sha256_clones": 0,
+      "unstripped_8gram_hits": 0,
+      "simhash_near_duplicates": 0
+    },
+    "val_vs_eval600": {
+      "ok": true,
+      "sha256_clones": 0,
+      "unstripped_8gram_hits": 0,
+      "simhash_near_duplicates": 0
+    },
+    "muse_vlm_train_vs_val": {
+      "ok": true,
+      "sha256_clones": 0,
+      "unstripped_8gram_hits": 0,
+      "simhash_near_duplicates": 0
+    },
+    "public_anchors": {
+      "openai/openai_humaneval": {
+        "checked": 164,
+        "eight_gram_hits": 0,
+        "status": "PASS"
+      },
+      "google-research-datasets/mbpp": {
+        "checked": 257,
+        "eight_gram_hits": 0,
+        "status": "PASS"
+      },
+      "openai/gsm8k": {
+        "checked": 300,
+        "eight_gram_hits": 0,
+        "status": "PASS"
+      },
+      "AI4Math/MathVista": {
+        "checked": 300,
+        "eight_gram_hits": 0,
+        "status": "PASS"
+      },
+      "Lin-Chen/MMStar": {
+        "checked": 300,
+        "eight_gram_hits": 0,
+        "status": "PASS"
+      },
+      "THUDM/LongBench-v2": {
+        "checked": 300,
+        "eight_gram_hits": 0,
+        "status": "PASS"
+      },
+      "MadeAgents/xlam-irrelevance-7.5k": {
+        "checked": 300,
+        "eight_gram_hits": 0,
+        "status": "PASS"
+      }
+    }
+  },
+  "apache2_teacher_enrichment": {
+    "calls": 40,
+    "oracle_verified_accepts": 5,
+    "generated_with": [
+      "nebius: Qwen/Qwen3-30B-A3B-Instruct-2507",
+      "openrouter: mistralai/ministral-8b-2512"
+    ],
+    "per_provider": {
+      "nebius: Qwen/Qwen3-30B-A3B-Instruct-2507": 8,
+      "nebius: openai/gpt-oss-120b": 8,
+      "baseten: openai/gpt-oss-120b": 8,
+      "openrouter: google/gemma-4-26b-a4b-it": 8,
+      "openrouter: mistralai/ministral-8b-2512": 8
+    }
+  },
+  "private_hub_revisions": {
+    "KaizoTrillhelm/halo-qwen-5kernel-8k": "b0fc2177ed1a1186e7055d67830940bc8d854d3e",
+    "KaizoTrillhelm/halo-harmony-tool-8k": "1329874affc9023aa1e3b915821558930b77e6d1",
+    "KaizoTrillhelm/halo-gemma-safety-8k": "1425e003ec646626635726402ae6bf812f29c2b7",
+    "KaizoTrillhelm/halo-mistral-vlm-industrial": "53de66138b26c14c8c3130a7612354a23d52429f",
+    "KaizoTrillhelm/halo-inkling-looped-csp-8k": "d18ecdafb491631553518ea6d8d98aa756330122",
+    "KaizoTrillhelm/halo-muse-vlm-spatial-csg": "26a9f3b4e7946d09fc9f7ed2072cabd24e388fb2",
+    "KaizoTrillhelm/halo-nemotron-longctx-8k": "2089f37c54ca29a41a9c08df58b9617b2ad2e420",
+    "KaizoTrillhelm/halo-stage2-smpo-pairs": "ce7616ffbe6d7e4bea7635a41e303462a1b27669",
+    "KaizoTrillhelm/halo-stage2-offline-grpo": "83f19700f8a5b87cbd492707e5f5bdfbc1fa337f"
+  }
+}
