@@ -1,17 +1,12 @@
 """Offline tokenization of a corpus: text and VLM rows to input_ids, attention_mask and baked labels."""
 
 import functools
-import hashlib
 import logging
-import os
 from collections.abc import Callable
 from typing import Any
 
-import numpy as np
-import pyarrow as pa
-import pyarrow.compute as pc
 import torch
-from datasets import Dataset, Features, Sequence, Value
+from datasets import Dataset, Features
 from jinja2 import TemplateError
 from PIL import UnidentifiedImageError
 from PIL.Image import DecompressionBombError
@@ -26,15 +21,7 @@ from halo.data.completion_spans import (
     resolve_span_bounds,
 )
 from halo.data.conversation import TEMPLATE_COLUMN_KNOBS, reject_unsupported_media_parts, resolve_json_value
-from halo.data.pipeline.coordinated_map import (
-    coordinated_filter,
-    coordinated_map,
-    ensure_cache_dir,
-    in_scratch_single_process,
-    resolve_map_num_proc,
-    run_load_rank_first,
-)
-from halo.data.pipeline.map_cache_key import stamp_cache_key
+from halo.data.pipeline.coordinated_map import coordinated_filter, coordinated_map, resolve_map_num_proc
 from halo.data.pipeline.rejected_rows import is_valid_example, report_rejected_rows
 from halo.data.pipeline.text_rows import build_chat_row_processor, build_text_row_processor, text_render_kwargs
 from halo.data.pipeline.vlm_rows import build_vlm_history
@@ -49,23 +36,12 @@ from halo.data.vlm_render import (
 )
 from halo.kernels.logprobs import LABEL_IGNORE_INDEX
 from halo.model_loading.model_preparation import find_generation_config
-from halo.model_loading.tokenizer_backend import (
-    GigatokenTokenizerProxy,
-    _equivalence_probes,
-    gigatoken,
-    install_processor_backend,
-    resolve_tokenizer_backend,
-)
+from halo.model_loading.tokenizer_backend import install_processor_backend, resolve_tokenizer_backend
 from halo.model_loading.tokenizer_setup import (
     record_special_token_id,
     reject_unrendered_reasoning_effort,
     resolve_tokenizer,
 )
-
-try:
-    import awkward as ak
-except ImportError:
-    ak = None
 
 logger = logging.getLogger(__name__)
 
@@ -238,139 +214,6 @@ def _bake_labels(
     )
 
 
-def _resolve_verified_gigatoken(tokenizer: PreTrainedTokenizer) -> Any | None:
-    """Return a :class:`gigatoken.Tokenizer` whose ``add_special_tokens=False`` ids agree bit-for-bit on the probe set,
-    else ``None`` so callers fall back to the HF tokenizer."""
-    if gigatoken is None:
-        return None
-    raw_tok = tokenizer._wrapped if type(tokenizer) is GigatokenTokenizerProxy else tokenizer
-    probes = _equivalence_probes(raw_tok)
-    candidates: list[Any] = []
-    name_or_path = getattr(raw_tok, "name_or_path", None)
-    if isinstance(name_or_path, str) and os.path.isfile(os.path.join(name_or_path, "tokenizer.json")):
-        candidates.append(name_or_path)
-    candidates.append(raw_tok)
-    for source in candidates:
-        try:
-            gt = gigatoken.Tokenizer(source)
-            if type(tokenizer) is GigatokenTokenizerProxy:
-                return gt
-            encoded = gt.encode_batch_list(probes, parallel=False)
-            if all(
-                raw_tok(text, add_special_tokens=False, truncation=False)["input_ids"] == actual
-                for text, actual in zip(probes, encoded, strict=True)
-            ):
-                return gt
-        except Exception:
-            continue
-    return None
-
-
-def _tokenize_text_split_fast(
-    dataset: Dataset,
-    tokenizer: PreTrainedTokenizer,
-    config: PreprocessingConfig,
-    split_name: str,
-) -> Dataset | None:
-    """Vectorized in-memory raw-text tokenization + empty-row rejection for single-process scratch bakes."""
-    raw_tok = tokenizer._wrapped if type(tokenizer) is GigatokenTokenizerProxy else tokenizer
-    has_fast_backend = getattr(raw_tok, "is_fast", False) and getattr(raw_tok, "backend_tokenizer", None) is not None
-    if gigatoken is None and not has_fast_backend:
-        return None
-
-    num_proc = resolve_map_num_proc(config.num_proc)
-    operation_name = f"map operation (tokenizing {split_name})"
-    cause = (
-        "a wrong field name (check conversation_field / text_field) or an "
-        "assistant_message_template that does not match the rendered assistant turn"
-    )
-    context = f"tokenization of '{split_name}' (rows over max_length={config.max_length})"
-    stamp_name = f"fast_text_{split_name}_{dataset._fingerprint}_{config.max_length}_{config.append_eos}"
-    fp = hashlib.md5(stamp_name.encode()).hexdigest()
-
-    def run_fast() -> tuple[Dataset, int, int] | None:
-        gt = _resolve_verified_gigatoken(tokenizer)
-        if gt is None and not has_fast_backend:
-            return None
-        original_len = len(dataset)
-        if config.text_field not in dataset.column_names or original_len == 0:
-            texts: list[str] = []
-        else:
-            col = (
-                dataset.data.column(config.text_field)
-                if dataset._indices is None
-                else dataset.with_format("arrow")[:][config.text_field]
-            )
-            texts = [t for t in col.to_pylist() if isinstance(t, str) and t]
-
-        filtered_len = len(texts)
-        if original_len > 0 and filtered_len == 0:
-            raise ValueError(
-                f"Every example in the '{split_name}' split was dropped during tokenization "
-                f"({original_len} → 0). The usual cause is {cause}, not max_length={config.max_length}. "
-                f"Inspect one raw example against the config."
-            )
-        if filtered_len == 0:
-            empty_features = Features(
-                {"input_ids": Sequence(Value("int32")), "attention_mask": Sequence(Value("int8"))}
-            )
-            return Dataset.from_dict({"input_ids": [], "attention_mask": []}, features=empty_features), 0, 0
-
-        if gt is not None and ak is not None:
-            arr = gt.encode_batch(texts, parallel=(num_proc > 1))
-            pa_arr = ak.to_arrow(arr, list_to32=False, extensionarray=False)
-            if isinstance(pa_arr, pa.ChunkedArray):
-                pa_arr = pa_arr.combine_chunks()
-            raw_list = pa.LargeListArray.from_arrays(
-                pa_arr.offsets, pa.array(pa_arr.values.to_numpy().astype(np.int32, copy=False))
-            )
-        else:
-            encs = raw_tok.backend_tokenizer.encode_batch_fast(texts, add_special_tokens=False)
-            raw_list = pa.array([e.ids for e in encs], type=pa.large_list(pa.int32()))
-
-        eos_id = tokenizer.eos_token_id
-        add_eos = bool(config.append_eos and eos_id is not None)
-        if not config.pack_sequences:
-            cap = config.max_length - 1 if add_eos else config.max_length
-            raw_list = pc.list_slice(raw_list, 0, cap)
-            if isinstance(raw_list, pa.ChunkedArray):
-                raw_list = raw_list.combine_chunks()
-
-        base_offs = raw_list.offsets.to_numpy()
-        vals = raw_list.values.to_numpy().astype(np.int32, copy=False)
-        if add_eos:
-            n_rows = len(base_offs) - 1
-            offs = base_offs + np.arange(n_rows + 1, dtype=base_offs.dtype)
-            vals = np.insert(vals, base_offs[1:], int(eos_id))
-        else:
-            offs = base_offs
-
-        ones = pa.array(np.ones(len(vals), dtype=np.int8))
-        vals_arr = pa.array(vals)
-        if offs[-1] < (1 << 31):
-            off_arr = pa.array(offs.astype(np.int32, copy=False))
-            ids_col = pa.ListArray.from_arrays(off_arr, vals_arr)
-            mask_col = pa.ListArray.from_arrays(off_arr, ones)
-        else:
-            off_arr = pa.array(offs)
-            ids_col = pa.LargeListArray.from_arrays(off_arr, vals_arr)
-            mask_col = pa.LargeListArray.from_arrays(off_arr, ones)
-        out_ds = Dataset(
-            pa.Table.from_arrays([ids_col, mask_col], names=["input_ids", "attention_mask"]),
-            fingerprint=fp,
-        )
-        return out_ds, original_len, filtered_len
-
-    ensure_cache_dir()
-    fast_result = run_load_rank_first(run_fast, operation_name)
-    if fast_result is None:
-        return None
-    tokenized, original_len, filtered_len = fast_result
-    stamp_cache_key(tokenized, stamp_name)
-    report_rejected_rows(original_len, filtered_len, context)
-    return tokenized
-
-
 def tokenize_dataset(
     dataset: Dataset,
     tokenizer: PreTrainedTokenizer,
@@ -388,31 +231,25 @@ def tokenize_dataset(
         eos_token_ids = resolve_label_eos_token_ids(config, tokenizer)
 
     logger.info(f"Tokenizing {split_name} split ({len(dataset)} examples)...")
-    tokenized = (
-        _tokenize_text_split_fast(dataset, tokenizer, config, split_name)
-        if config.mode == "text" and in_scratch_single_process()
-        else None
+    tokenized = coordinated_map(
+        dataset,
+        _row_processor(config, tokenizer, eos_token_ids),
+        desc=f"tokenizing {split_name}",
+        num_proc=resolve_map_num_proc(config.num_proc),
+        # Every source column goes, as at runtime: a source `labels` column would otherwise be baked as targets.
+        remove_columns=list(dataset.column_names),
     )
-    if tokenized is None:
-        tokenized = coordinated_map(
-            dataset,
-            _row_processor(config, tokenizer, eos_token_ids),
-            desc=f"tokenizing {split_name}",
-            num_proc=resolve_map_num_proc(config.num_proc),
-            # Every source column goes, as at runtime: a source `labels` column would otherwise be baked as targets.
-            remove_columns=list(dataset.column_names),
-        )
-        tokenized = _drop_rejected_rows(
-            tokenized,
-            config,
-            split_name,
-            stage="tokenization",
-            cause=(
-                "a wrong field name (check conversation_field / text_field) or an "
-                "assistant_message_template that does not match the rendered assistant turn"
-            ),
-            context=f"tokenization of '{split_name}' (rows over max_length={config.max_length})",
-        )
+    tokenized = _drop_rejected_rows(
+        tokenized,
+        config,
+        split_name,
+        stage="tokenization",
+        cause=(
+            "a wrong field name (check conversation_field / text_field) or an "
+            "assistant_message_template that does not match the rendered assistant turn"
+        ),
+        context=f"tokenization of '{split_name}' (rows over max_length={config.max_length})",
+    )
     tokenized = _bake_labels(tokenized, tokenizer, config, split_name, eos_token_ids)
     _reject_fully_masked_labels(tokenized, split_name)
     return tokenized

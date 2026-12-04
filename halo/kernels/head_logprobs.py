@@ -173,8 +173,9 @@ def _online_softmax_tile(
     sum_exp_z = torch.zeros((n_chunk,), device=device, dtype=torch.float32) if compute_entropy else None
     target_logit = torch.zeros(targets_chunk.shape, device=device, dtype=torch.float32)
 
-    for vocab_start in range(0, weight.shape[0], VOCAB_TILE):
-        vocab_end = min(vocab_start + VOCAB_TILE, weight.shape[0])
+    v_step = 32768 if (hidden_chunk.is_cuda and VOCAB_TILE == 16384 and weight.shape[0] >= 65536) else VOCAB_TILE
+    for vocab_start in range(0, weight.shape[0], v_step):
+        vocab_end = min(vocab_start + v_step, weight.shape[0])
         weight_chunk = weight[vocab_start:vocab_end].to(hidden_chunk.dtype)
         raw = _tile_raw(hidden_chunk, weight_chunk, low_rank, factors, vocab_start, vocab_end)
         forward_tile, _ = _tile_functions(raw)
@@ -271,8 +272,9 @@ def _logprobs_backward(
             torch.zeros_like(factor) if grad_inputs is not None or grad_down is not None else None
             for factor, (grad_inputs, grad_down, _) in zip(factors, grad_low_rank, strict=True)
         ]
-        for vocab_start in range(0, vocab_size, VOCAB_TILE):
-            vocab_end = min(vocab_start + VOCAB_TILE, vocab_size)
+        v_step = 32768 if (hidden_chunk.is_cuda and VOCAB_TILE == 16384 and vocab_size >= 65536) else VOCAB_TILE
+        for vocab_start in range(0, vocab_size, v_step):
+            vocab_end = min(vocab_start + v_step, vocab_size)
             weight_chunk = weight[vocab_start:vocab_end].to(hidden_chunk.dtype)
             raw = _tile_raw(hidden_chunk, weight_chunk, low_rank, factors, vocab_start, vocab_end)
             _, backward_tile = _tile_functions(raw)

@@ -3,7 +3,6 @@ deterministic cache file and the others load it back. Set ``HF_DATASETS_CACHE`` 
 
 import contextlib
 import functools
-import hashlib
 import inspect
 import logging
 import os
@@ -35,12 +34,7 @@ from halo.hardware import available_cpu_count
 from halo.runtime.collectives import broadcast_from_rank0
 from halo.runtime.consensus import store_join_recorded_failure
 from halo.runtime.filesystem import fs_aware_makedirs, is_fs_load_rank
-from halo.runtime.ranks import (
-    get_global_rank,
-    get_local_world_size,
-    is_local_main_process,
-    launcher_global_world_size,
-)
+from halo.runtime.ranks import get_global_rank, get_local_world_size, is_local_main_process
 
 logger = logging.getLogger(__name__)
 
@@ -337,12 +331,6 @@ def coordinated_dataset_operation(
     return result
 
 
-def in_scratch_single_process() -> bool:
-    """True inside a single-process :func:`scratch_dataset_maps` block, where no peer rank or later run reads the
-    intermediate cache files."""
-    return _scratch_cache_dir is not None and launcher_global_world_size() == 1
-
-
 @contextlib.contextmanager
 def scratch_dataset_maps(staging_dir: str):
     """Every map inside the block writes under ``staging_dir``, removed on exit, including maps that would otherwise
@@ -435,127 +423,6 @@ def coordinated_map_and_filter(
     return filtered
 
 
-def _pack_bfd_single_column_fast(table: pa.Table, seq_length: int) -> pa.Table:
-    """Exact single-column ``bfd`` (truncate overflow) packer matching :func:`trl.data_utils._pack_bfd` batch-for-batch
-    on ``_PACK_BATCH_ROWS`` slices without per-bin dict/deque allocations or intermediate Arrow disk serialization."""
-    col_all = table.column(0)
-    total_rows = table.num_rows
-    m = 1 << seq_length.bit_length()
-    if m <= seq_length:
-        m <<= 1
-
-    value_chunks: list[pa.Array] = []
-    seq_len_chunks: list[int] = []
-    bin_tok_totals: list[int] = []
-    bin_doc_counts: list[int] = []
-
-    for start in range(0, total_rows, _PACK_BATCH_ROWS):
-        sub = col_all.slice(start, min(_PACK_BATCH_ROWS, total_rows - start)).combine_chunks()
-        raw_lens = pc.list_value_length(sub)
-        non_empty = pc.greater(raw_lens, 0)
-        if non_empty.true_count == 0:
-            continue
-        if non_empty.true_count < len(sub):
-            sub = pc.filter(sub, non_empty)
-        sub = pc.list_slice(sub, 0, seq_length)
-        lens_np = pc.list_value_length(sub).to_numpy(zero_copy_only=False)
-        n_items = len(lens_np)
-        order = np.argsort(-lens_np, kind="stable")
-        s_lens = lens_np[order].tolist()
-        s_ids = order.tolist()
-
-        tree = [0] * (2 * m)
-        p = m + seq_length
-        while p:
-            tree[p] = seq_length
-            p >>= 1
-
-        q_head = [-1] * (seq_length + 1)
-        q_tail = [-1] * (seq_length + 1)
-        next_bin = [-1] * n_items
-        bin_ids: list[list[int]] = []
-        bin_lens: list[list[int]] = []
-        bin_sums: list[int] = []
-
-        for length, local_id in zip(s_lens, s_ids, strict=True):
-            idx = 1
-            while idx < m:
-                left = idx << 1
-                idx = left if tree[left] >= length else (left | 1)
-            space = idx - m
-
-            if space < seq_length:
-                b_idx = q_head[space]
-                nxt = next_bin[b_idx]
-                q_head[space] = nxt
-                if nxt == -1:
-                    q_tail[space] = -1
-                    p = m + space
-                    tree[p] = 0
-                    p >>= 1
-                    while p:
-                        lv = tree[p << 1]
-                        rv = tree[(p << 1) | 1]
-                        nv = lv if lv >= rv else rv
-                        if tree[p] == nv:
-                            break
-                        tree[p] = nv
-                        p >>= 1
-            else:
-                b_idx = len(bin_ids)
-                bin_ids.append([])
-                bin_lens.append([])
-                bin_sums.append(0)
-
-            bin_ids[b_idx].append(local_id)
-            bin_lens[b_idx].append(length)
-            bin_sums[b_idx] += length
-
-            rem = space - length
-            next_bin[b_idx] = -1
-            if q_tail[rem] == -1:
-                q_head[rem] = b_idx
-                q_tail[rem] = b_idx
-                if rem > 0:
-                    p = m + rem
-                    tree[p] = rem
-                    p >>= 1
-                    while p:
-                        if tree[p] >= rem:
-                            break
-                        tree[p] = rem
-                        p >>= 1
-            else:
-                next_bin[q_tail[rem]] = b_idx
-                q_tail[rem] = b_idx
-
-        perm = [lid for ids_b in bin_ids for lid in ids_b]
-        taken = pc.take(sub, pa.array(perm, type=pa.int32()))
-        if isinstance(taken, pa.ChunkedArray):
-            taken = taken.combine_chunks()
-        value_chunks.append(taken.values)
-        for lens_b, tsum in zip(bin_lens, bin_sums, strict=True):
-            seq_len_chunks.extend(lens_b)
-            bin_tok_totals.append(tsum)
-            bin_doc_counts.append(len(lens_b))
-
-    val_type = col_all.type.value_type
-    all_vals = pa.concat_arrays(value_chunks) if value_chunks else pa.array([], type=val_type)
-    tok_offsets = np.zeros(len(bin_tok_totals) + 1, dtype=np.int64)
-    if bin_tok_totals:
-        np.cumsum(bin_tok_totals, out=tok_offsets[1:])
-    doc_offsets = np.zeros(len(bin_doc_counts) + 1, dtype=np.int32)
-    if bin_doc_counts:
-        np.cumsum(bin_doc_counts, out=doc_offsets[1:])
-
-    if tok_offsets[-1] < (1 << 31):
-        packed_ids = pa.ListArray.from_arrays(pa.array(tok_offsets.astype(np.int32)), all_vals)
-    else:
-        packed_ids = pa.LargeListArray.from_arrays(pa.array(tok_offsets), all_vals)
-    packed_lens = pa.ListArray.from_arrays(pa.array(doc_offsets), pa.array(seq_len_chunks, type=pa.int32()))
-    return pa.Table.from_arrays([packed_ids, packed_lens], names=[table.column_names[0], "seq_lengths"])
-
-
 def _pack_batches(batch_starts: pa.Table, rows: Dataset, seq_length: int, strategy: str) -> pa.Table:
     """Packed rows of each ``_PACK_BATCH_ROWS``-row batch from a ``batch_start``, packed alone as in TRL's map."""
     packer = _TRL_PACKERS[strategy]
@@ -580,52 +447,25 @@ def coordinated_pack(
     # Wrapped rows once packed without ``seq_lengths``: a distinct name never serves those.
     cache_strategy = "wrapped_documents" if strategy == "wrapped" else strategy
     cache_file_name = packed_cache_file_name(documents, cache_strategy, seq_length, split)
+    # Workers split the map's input contiguously at any boundary, so its rows are the batches, never the documents.
+    batch_starts = Dataset.from_dict({"batch_start": list(range(0, len(dataset), _PACK_BATCH_ROWS))})
+    num_proc = max(1, min(num_proc, len(batch_starts)))  # no idle worker, and no datasets warning about one
+    pack = functools.partial(
+        _pack_batches, rows=documents.with_format("arrow"), seq_length=seq_length, strategy=strategy
+    )
+    if _maps_in_workers(num_proc):
+        pack = _PickledOnceCallable(pack, None, cache_file_name)
 
-    if (
-        in_scratch_single_process()
-        and strategy == "bfd"
-        and documents._indices is None
-        and len(documents.column_names) == 1
-    ):
-
-        def pack_fast() -> Dataset:
-            if not len(dataset):
-                raise ValueError(f"Cannot pack the {split} split: it has no rows.")
-            fp = hashlib.md5(cache_file_name.encode()).hexdigest()
-            return Dataset(_pack_bfd_single_column_fast(documents.data, seq_length), fingerprint=fp)
-
-        ensure_cache_dir()
-        packed = run_load_rank_first(pack_fast, operation_name)
-        stamp_cache_key(packed, cache_file_name)
-    else:
-        # Workers split the map's input contiguously at any boundary, so its rows are the batches, never the documents.
-        batch_starts = Dataset.from_dict({"batch_start": list(range(0, len(dataset), _PACK_BATCH_ROWS))})
-        num_proc = max(1, min(num_proc, len(batch_starts)))  # no idle worker, and no datasets warning about one
-        pack = functools.partial(
-            _pack_batches, rows=documents.with_format("arrow"), seq_length=seq_length, strategy=strategy
+    def pack_rows(**operation_kwargs) -> Dataset:
+        if not len(dataset):  # inside the work, so a rank's empty shard raises on every rank
+            raise ValueError(f"Cannot pack the {split} split: it has no rows.")
+        return batch_starts.with_format("arrow").map(
+            pack, batched=True, batch_size=1, remove_columns=["batch_start"], desc=operation_name, **operation_kwargs
         )
-        if _maps_in_workers(num_proc):
-            pack = _PickledOnceCallable(pack, None, cache_file_name)
 
-        def pack_rows(**operation_kwargs) -> Dataset:
-            if not len(dataset):  # inside the work, so a rank's empty shard raises on every rank
-                raise ValueError(f"Cannot pack the {split} split: it has no rows.")
-            return batch_starts.with_format("arrow").map(
-                pack,
-                batched=True,
-                batch_size=1,
-                remove_columns=["batch_start"],
-                desc=operation_name,
-                **operation_kwargs,
-            )
-
-        packed = coordinated_dataset_operation(
-            pack_rows,
-            dataset=dataset,
-            operation_name=operation_name,
-            num_proc=num_proc,
-            cache_file_name=cache_file_name,
-        )
+    packed = coordinated_dataset_operation(
+        pack_rows, dataset=dataset, operation_name=operation_name, num_proc=num_proc, cache_file_name=cache_file_name
+    )
     # TRL's own restore: the input's format, its format columns joined by the ones the packer added.
     source_format = documents.format
     added = [name for name in packed.column_names if name not in documents.column_names]
