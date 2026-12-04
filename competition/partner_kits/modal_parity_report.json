@@ -1,0 +1,167 @@
+{
+  "schema": "halo_modal_verifier_parity_v2_two_tu",
+  "sandbox_backend": "baseten",
+  "total_checks": 17,
+  "valid_items_tested": 11,
+  "fault_injections_tested": 6,
+  "local_vs_sandbox_parity_rate": 1.0,
+  "fault_injection_false_positive_rate": 0.0,
+  "elapsed_seconds": 22.81,
+  "records": [
+    {
+      "id": "valid_c99_obd2_coolant_c",
+      "injected_fault": false,
+      "local_pass": true,
+      "sandbox_pass": true,
+      "parity": true
+    },
+    {
+      "id": "valid_c99_obd2_rpm_quarter",
+      "injected_fault": false,
+      "local_pass": true,
+      "sandbox_pass": true,
+      "parity": true
+    },
+    {
+      "id": "valid_c99_crc16_ccitt",
+      "injected_fault": false,
+      "local_pass": true,
+      "sandbox_pass": true,
+      "parity": true
+    },
+    {
+      "id": "valid_c99_ringbuf_push_u16",
+      "injected_fault": false,
+      "local_pass": true,
+      "sandbox_pass": true,
+      "parity": true
+    },
+    {
+      "id": "valid_c99_nmea_xor_checksum",
+      "injected_fault": false,
+      "local_pass": true,
+      "sandbox_pass": true,
+      "parity": true
+    },
+    {
+      "id": "valid_c99_uleb128_decode_u64",
+      "injected_fault": false,
+      "local_pass": true,
+      "sandbox_pass": true,
+      "parity": true
+    },
+    {
+      "id": "valid_c99_gray32_roundtrip",
+      "injected_fault": false,
+      "local_pass": true,
+      "sandbox_pass": true,
+      "parity": true
+    },
+    {
+      "id": "valid_c99_sat_add_i16",
+      "injected_fault": false,
+      "local_pass": true,
+      "sandbox_pass": true,
+      "parity": true
+    },
+    {
+      "id": "valid_c99_ipv4_header_checksum",
+      "injected_fault": false,
+      "local_pass": true,
+      "sandbox_pass": true,
+      "parity": true
+    },
+    {
+      "id": "valid_c99_zigzag_i32",
+      "injected_fault": false,
+      "local_pass": true,
+      "sandbox_pass": true,
+      "parity": true
+    },
+    {
+      "id": "fault_injected_nmea_xor_checksum",
+      "injected_fault": true,
+      "local_pass": false,
+      "sandbox_pass": false,
+      "parity": true,
+      "failure_locus": {
+        "line": 9,
+        "char_offset": 205,
+        "token_offset": 51,
+        "rewind_token_index": 35
+      }
+    },
+    {
+      "id": "fault_injected_uleb128_decode_u64",
+      "injected_fault": true,
+      "local_pass": false,
+      "sandbox_pass": false,
+      "parity": true,
+      "failure_locus": {
+        "line": 1,
+        "char_offset": 0,
+        "token_offset": 0,
+        "rewind_token_index": 0
+      }
+    },
+    {
+      "id": "fault_injected_gray32_roundtrip",
+      "injected_fault": true,
+      "local_pass": false,
+      "sandbox_pass": false,
+      "parity": true,
+      "failure_locus": {
+        "line": 4,
+        "char_offset": 58,
+        "token_offset": 14,
+        "rewind_token_index": 0
+      }
+    },
+    {
+      "id": "fault_injected_sat_add_i16",
+      "injected_fault": true,
+      "local_pass": false,
+      "sandbox_pass": false,
+      "parity": true,
+      "failure_locus": {
+        "line": 10,
+        "char_offset": 214,
+        "token_offset": 53,
+        "rewind_token_index": 37
+      }
+    },
+    {
+      "id": "fault_injected_ipv4_header_checksum",
+      "injected_fault": true,
+      "local_pass": false,
+      "sandbox_pass": false,
+      "parity": true,
+      "failure_locus": {
+        "line": 9,
+        "char_offset": 252,
+        "token_offset": 63,
+        "rewind_token_index": 47
+      }
+    },
+    {
+      "id": "fault_injected_zigzag_i32",
+      "injected_fault": true,
+      "local_pass": false,
+      "sandbox_pass": false,
+      "parity": true,
+      "failure_locus": {
+        "line": 12,
+        "char_offset": 227,
+        "token_offset": 56,
+        "rewind_token_index": 40
+      }
+    },
+    {
+      "id": "exact_decimal_alu_check",
+      "injected_fault": false,
+      "local_pass": true,
+      "sandbox_pass": true,
+      "parity": true
+    }
+  ]
+}
