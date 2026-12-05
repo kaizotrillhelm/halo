@@ -94,6 +94,8 @@ artifacts:
 agents:
 - name: Antigravity
   model: Gemini
+- name: Google AI Studio
+  model: Gemini
 notes: ''
 limitations: Targets text-only field engineering, rational arithmetic, strict C99 synthesis, calibrated abstention,
   and grounded technical citation rather than multimodal vision inputs.
