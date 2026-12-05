@@ -1,4 +1,4 @@
-# Submission — BlackRoseMetatron-3.5
+# Submission
 
 ## Track
 
@@ -14,19 +14,18 @@ We post-trained `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` with Halo us
 
 ## Result
 
+Trained with Halo at `https://github.com/whitecircle/halo`.
 
-- **Codename**: `BlackRoseMetatron-3.5` (`nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`)
-- **Metric**: 5-pillar unseen fresh engineering/safety pass rate (3-seed mean) (`%`)
-- **Base Model**: `5.55`%
-- **Post-Trained (`KaizoTrillhelm/halo-ft-nemotron-longctx-v2`)**: `36.94`% (`3` seeds)
-- **Conditions**: 120 unseen fresh evaluation items (eval_fresh_generator.py --seed 20261211, 0.00% 8-gram & SimHash overlap with training/validation splits), evaluated symmetrically across seeds [42, 43, 44] at temperature 0.2 on Modal H200 inside public.ecr.aws/whitecircle/halo:hopper-1.3.0.
-- **Per-Pillar Breakdown**:
-  - `c99_systems`: `1.39`% → `20.83`%
-  - `epistemic_abstention`: `0.0`% → `12.5`%
-  - `exact_alu`: `0.0`% → `41.67`%
-  - `general_guardrail`: `26.39`% → `50.0`%
-  - `grounded_citation`: `0.0`% → `59.72`%
-- **Logs & artifacts**: `competition/eval_results.json` and `competition/logs/h200_train.log`.
+- Metric is 5-pillar unseen fresh engineering/safety pass rate (3-seed mean) (`%`)
+- Base zero-shot model scored `5.55`%
+- Post-trained checkpoint `KaizoTrillhelm/halo-ft-nemotron-longctx-v2` scored `36.94`% across `3` seeds
+- Evaluation logs and training traces are in `competition/eval_results.json` and `competition/logs/h200_train.log`
+
+- `c99_systems` moved from `1.39%` to `20.83%`
+- `epistemic_abstention` moved from `0.0%` to `12.5%`
+- `exact_alu` moved from `0.0%` to `41.67%`
+- `general_guardrail` moved from `26.39%` to `50.0%`
+- `grounded_citation` moved from `0.0%` to `59.72%`
 
 ## How to reproduce
 
