@@ -404,11 +404,21 @@ def _choose_scratch_base() -> str | None:
     shm = Path("/dev/shm")
     if shm.is_dir() and os.access(shm, os.W_OK | os.X_OK):
         try:
+            mounts = Path("/proc/mounts").read_text(encoding="utf-8", errors="ignore")
+            for ln in mounts.splitlines():
+                parts = ln.split()
+                if len(parts) >= 4 and parts[1] == "/dev/shm" and "noexec" in parts[3].split(","):
+                    return None
             free_bytes = shutil.disk_usage(shm).free
             if free_bytes >= 256 * 1024 * 1024:
+                with tempfile.NamedTemporaryFile(dir=shm, prefix=".exec_probe_", delete=True) as tf:
+                    tf.write(b"#!/bin/sh\nexit 0\n")
+                    tf.flush()
+                    os.chmod(tf.name, 0o700)
+                    subprocess.run([tf.name], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return str(shm)
-        except OSError:
-            pass
+        except (OSError, subprocess.SubprocessError):
+            return None
     return None
 
 
