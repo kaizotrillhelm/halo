@@ -9,7 +9,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: `meta-models/Muse-Glimmer-30B`
 - Category (optimization tracks): `sft-step-time`
 - Reference row (optimization tracks): `muse-glimmer-30b-sft-lora-1gpu`
-- Best-use tracks: `none`
+- Best-use tracks: `modal, lovable`
 - Team lead: `@kaizotrillhelm`
 - Branch of the public fork that holds the final code: `opt-meta`
 
@@ -28,6 +28,14 @@ python scripts/benchmarks/reference/compare.py measure muse-glimmer-30b-sft-lora
 ```
 
 Runs on 1 `H200` GPU inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` in 4 minutes from a cold cache.
+
+## Platforms used
+
+| Platform | What ran there |
+|---|---|
+| Modal | Serverless `H200` reference benchmark runs (`compare.py`) inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` |
+| Lovable | Interactive 3-mode verification and kernel telemetry studio mirrored to HuggingFace Spaces |
+| HuggingFace | Static showcase hosting and sanitized agent session trajectories |
 
 ## What it builds on
 
