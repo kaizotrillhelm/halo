@@ -1724,9 +1724,10 @@ def evaluate_seed(
     all_hits: list[int] = []
     item_hits: dict[str, int] = {}
 
+    effective_bs = 1 if any(it.get("image") is not None for it in items) else batch_size
     with torch.inference_mode():
-        for start in range(0, len(items), batch_size):
-            batch = items[start : start + batch_size]
+        for start in range(0, len(items), effective_bs):
+            batch = items[start : start + effective_bs]
             rendered: list[str] = []
             batch_has_vlm = any(it.get("image") is not None for it in batch)
             if batch_has_vlm and processor is None:
