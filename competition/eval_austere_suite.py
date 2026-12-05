@@ -1528,7 +1528,14 @@ def load_model_and_tokenizer(model_id: str, adapter_path: str | None, trust_remo
     inkling_flag = is_inkling_family(cfg)
     mistral_flag = is_mistral_family(cfg, model_id)
 
-    attn_impl = "sdpa" if (model_type == "gemma4" or text_model_type == "gemma4") else None
+    attn_impl = (
+        "sdpa"
+        if (
+            model_type in ("gemma4", "muse_glimmer", "muse_glimmer_text")
+            or text_model_type in ("gemma4", "muse_glimmer", "muse_glimmer_text")
+        )
+        else None
+    )
     if apply_family_patches is not None:
         with contextlib.suppress(Exception):
             patched = apply_family_patches(cfg, attn_impl)
@@ -1727,7 +1734,8 @@ def evaluate_seed(
     all_hits: list[int] = []
     item_hits: dict[str, int] = {}
 
-    effective_bs = 1 if (inkling_flag or any(it.get("image") is not None for it in items)) else batch_size
+    muse_flag = getattr(getattr(model, "config", None), "model_type", "") in ("muse_glimmer", "muse_glimmer_text")
+    effective_bs = 1 if (inkling_flag or muse_flag or any(it.get("image") is not None for it in items)) else batch_size
     with torch.inference_mode():
         for start in range(0, len(items), effective_bs):
             batch = items[start : start + effective_bs]
