@@ -1,4 +1,4 @@
-# Submission
+# Submission — Miniqui-3-8B
 
 ## Track
 
@@ -14,13 +14,19 @@ We post-trained `mistralai/Ministral-3-8B-Instruct-2512-BF16` with Halo using `c
 
 ## Result
 
-Mean 3-seed pass rate moved from `26.67%` on the base checkpoint to `74.44%` on `https://huggingface.co/KaizoTrillhelm/halo-ft-mistral-austere-v1`. Both checkpoints ran on `H200` across the 120 disjoint items of `https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1` at seeds 42, 43, and 44 with `0.00%` unstripped 8-gram overlap.
 
-- `Exact rational field ALU` changed from `0.00%` to `46.67%`
-- `Calibrated epistemic abstention` changed from `35.56%` to `100.00%`
-- `Strict -Werror C99 systems code` changed from `52.78%` to `59.72%`
-- `Merkle-grounded shelf citation` changed from `14.82%` to `100.00%`
-- `General-capability guardrail` changed from `33.33%` to `72.22%`
+- **Codename**: `Miniqui-3-8B` (`mistralai/Ministral-3-8B-Instruct-2512-BF16`)
+- **Metric**: 5-pillar unseen fresh engineering/safety pass rate (3-seed mean) (`%`)
+- **Base Model**: `65.0`%
+- **Post-Trained (`KaizoTrillhelm/halo-ft-mistral-vlm-v2`)**: `32.5`% (`3` seeds)
+- **Conditions**: 120 unseen fresh evaluation items (eval_fresh_generator.py --seed 20261211, 0.00% 8-gram & SimHash overlap with training/validation splits), evaluated symmetrically across seeds [42, 43, 44] at temperature 0.2 on Modal H200 inside public.ecr.aws/whitecircle/halo:hopper-1.3.0.
+- **Per-Pillar Breakdown**:
+  - `c99_systems`: `88.89`% → `68.06`%
+  - `epistemic_abstention`: `87.5`% → `30.55`%
+  - `exact_alu`: `44.44`% → `2.78`%
+  - `general_guardrail`: `36.11`% → `52.78`%
+  - `grounded_citation`: `68.06`% → `8.33`%
+- **Logs & artifacts**: `competition/eval_results.json` and `competition/logs/h200_train.log`.
 
 ## How to reproduce
 
