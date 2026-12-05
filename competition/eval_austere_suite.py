@@ -1529,6 +1529,11 @@ def load_model_and_tokenizer(model_id: str, adapter_path: str | None, trust_remo
     mistral_flag = is_mistral_family(cfg, model_id)
 
     attn_impl = "sdpa" if (model_type == "gemma4" or text_model_type == "gemma4") else None
+    if apply_family_patches is not None:
+        with contextlib.suppress(Exception):
+            patched = apply_family_patches(cfg, attn_impl)
+            if patched is not None:
+                attn_impl = patched
     if (
         inkling_flag
         and torch is not None
@@ -1537,11 +1542,6 @@ def load_model_and_tokenizer(model_id: str, adapter_path: str | None, trust_remo
     ):
         with contextlib.suppress(Exception):
             attn_impl = register_inkling2_relative_flex()
-    elif apply_family_patches is not None:
-        with contextlib.suppress(Exception):
-            patched = apply_family_patches(cfg, attn_impl)
-            if patched is not None:
-                attn_impl = patched
 
     use_vlm_cls = hasattr(cfg, "vision_config") or model_type in (
         "mistral3",
@@ -1559,7 +1559,10 @@ def load_model_and_tokenizer(model_id: str, adapter_path: str | None, trust_remo
     if tokenizer is None:
         tokenizer = _load_tokenizer_safe(model_id, trust_remote_code, mistral_flag)
     if tokenizer.pad_token_id is None:
-        tokenizer.pad_token = tokenizer.eos_token
+        if inkling_flag and "<|endoftext|>" in tokenizer.get_vocab():
+            tokenizer.pad_token = "<|endoftext|>"
+        elif tokenizer.eos_token is not None:
+            tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "left"
 
     load_kwargs: dict = {
@@ -1717,14 +1720,14 @@ def evaluate_seed(
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(seed)
 
-    effective_max_new = max_new_tokens if max_new_tokens is not None else (320 if inkling_flag else 640)
+    effective_max_new = max_new_tokens if max_new_tokens is not None else 640
     special_set = collect_special_tokens(tokenizer)
     harmony_flag = is_harmony_template(tokenizer)
     pillar_hits: dict[str, list[int]] = {}
     all_hits: list[int] = []
     item_hits: dict[str, int] = {}
 
-    effective_bs = 1 if any(it.get("image") is not None for it in items) else batch_size
+    effective_bs = 1 if (inkling_flag or any(it.get("image") is not None for it in items)) else batch_size
     with torch.inference_mode():
         for start in range(0, len(items), effective_bs):
             batch = items[start : start + effective_bs]
@@ -1749,7 +1752,7 @@ def evaluate_seed(
                     if it.get("tools"):
                         tpl_kwargs["tools"] = it["tools"]
                     if inkling_flag:
-                        tpl_kwargs["reasoning_effort"] = reasoning_effort
+                        tpl_kwargs["reasoning_effort"] = 0.0
                     try:
                         txt = tokenizer.apply_chat_template(msgs, **tpl_kwargs)
                     except Exception:
@@ -1766,6 +1769,10 @@ def evaluate_seed(
                                 }
                             ]
                             txt = tokenizer.apply_chat_template(merged, tokenize=False, add_generation_prompt=True)
+                    if inkling_flag and not txt.rstrip().endswith(
+                        ("<|message_model|>", "<|content_text|>", "<|content_thinking|>")
+                    ):
+                        txt = txt + "<|message_model|><|content_text|>"
                 rendered.append(txt)
 
             if batch_has_vlm:
@@ -1783,7 +1790,7 @@ def evaluate_seed(
             enc = {k: (v.to(model.device) if hasattr(v, "to") else v) for k, v in enc_raw.items()}
 
             prompt_len = enc["input_ids"].shape[1]
-            gen_kwargs = {
+            gen_kwargs: dict = {
                 "max_new_tokens": effective_max_new,
                 "do_sample": (temperature > 0.0),
                 "temperature": temperature if temperature > 0.0 else None,
@@ -1791,6 +1798,14 @@ def evaluate_seed(
                 "use_cache": True,
                 "pad_token_id": tokenizer.pad_token_id,
             }
+            if inkling_flag:
+                eos_list: list[int] = []
+                for tok_s in ("<|content_model_end_sampling|>", "<|end_message|>", "<|endoftext|>"):
+                    tid = tokenizer.convert_tokens_to_ids(tok_s)
+                    if isinstance(tid, int) and tid >= 0 and tid not in eos_list:
+                        eos_list.append(tid)
+                if eos_list:
+                    gen_kwargs["eos_token_id"] = eos_list
             try:
                 out_ids = model.generate(**enc, **gen_kwargs)
             except (ValueError, TypeError):
