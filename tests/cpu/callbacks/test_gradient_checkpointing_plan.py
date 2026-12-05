@@ -45,6 +45,7 @@ from halo.models.gradient_checkpointing_plan import (
     PlanContext,
     StepMemory,
     apply_checkpointing_policy,
+    apply_lifo_checkpoint_plan,
     candidate_policies,
     checkpointed_layer_count,
     plan_budget_bytes,
@@ -54,6 +55,8 @@ from halo.models.gradient_checkpointing_plan import (
     refusal_reasons,
     reject_unplannable_run,
     resolve_policy,
+    scale_unpacked_step_memory,
+    select_lifo_uncheckpointed_layers,
 )
 from halo.models.moe.router_aux_gradient import install_router_aux_gradient
 from tests.common.gloo import run_gloo_ranks
@@ -963,6 +966,25 @@ def _sft_main_rows(tmp_path, yaml_body: str, *, preprocessed_packed: bool | None
 def test_sft_hands_the_plan_the_rows_its_collator_builds(tmp_path, yaml_body, preprocessed_packed, vlm, packed_rows):
     captured = _sft_main_rows(tmp_path, yaml_body, preprocessed_packed=preprocessed_packed, vlm=vlm)
     assert captured == {"packed_rows": packed_rows, "multimodal_rows": vlm}
+
+
+def test_scale_unpacked_step_memory_and_lifo_suffix_selection():
+    """Suffix-first LIFO relaxation uncheckpoints top layers first and respects unpacked sequence scaling."""
+    mem = _memory(peak=100, head_phase_peak=90, backward_peak=100, layer_recompute_bytes=11, layer_input_bytes=1)
+    scaled = scale_unpacked_step_memory(mem, base_allocated=60, seq_scale=2.0)
+    assert scaled.head_phase_peak == 120
+    assert scaled.backward_peak == 140
+    assert scaled.layer_recompute_bytes == 22
+    assert scaled.layer_input_bytes == 2
+
+    chosen = select_lifo_uncheckpointed_layers(mem, budget_bytes=135, layer_visits=(1,) * 8)
+    assert chosen == {4, 5, 6, 7}
+
+    model = _enabled("dense")
+    remaining_ckpt = apply_lifo_checkpoint_plan(model, chosen)
+    layers = plan_layers(model)
+    assert remaining_ckpt == 4
+    assert [layer.gradient_checkpointing for layer in layers] == [True, True, True, True, False, False, False, False]
 
 
 if __name__ == "__main__":
