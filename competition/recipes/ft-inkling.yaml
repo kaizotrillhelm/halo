@@ -1,4 +1,5 @@
-# ft-inkling: thinkingmachines/Inkling-2-Mini Austere Field-Engineering & Epistemic Safety LoRA SFT (1x H200)
+# ft-inkling: thinkingmachines/Inkling-2-Mini Looped Recurrence CSP, Z3 QF_BV & Flat-Pack LoRA SFT (1x H200)
+# dataset_sha: d18ecdafb491631553518ea6d8d98aa756330122
 model_name_or_path: thinkingmachines/Inkling-2-Mini
 pad_token: "<|endoftext|>"
 moe_balancing: none
@@ -8,7 +9,8 @@ lora_alpha: 64
 lora_dropout: 0.0
 lora_target_modules: '.*language_model\.layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|relative_position_bias|o_proj)\.linear'
 dataset:
-  - KaizoTrillhelm/halo-austere-curriculum-v1
+  - KaizoTrillhelm/halo-inkling-looped-csp-8k
+test_size: null
 conversation_field: prompt
 train_on_completions_only: true
 assistant_message_template: "<|message_model|>"
@@ -18,18 +20,21 @@ max_length: 2048
 per_device_train_batch_size: 2
 per_device_eval_batch_size: 2
 gradient_accumulation_steps: 8
+gradient_checkpointing: true
 gradient_checkpointing_kwargs:
   use_reentrant: true
-num_train_epochs: 2.0
-learning_rate: 1.2e-04
+max_steps: 120
+learning_rate: 1.0e-04
+weight_decay: 0.01
 lr_scheduler_type: cosine
-warmup_steps: 20
+warmup_steps: 12
 seed: 42
 eval_strategy: steps
 eval_steps: 60
-save_strategy: epoch
+save_strategy: steps
+save_steps: 120
 save_total_limit: 1
 save_only_model: true
 logging_steps: 10
 report_to: none
-output_dir: /tmp/ft-inkling-ckpt
+output_dir: /tmp/ft-inkling-v2-ckpt

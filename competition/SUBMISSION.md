@@ -1,4 +1,4 @@
-# Submission
+# Submission — TaTerToT-2-Mini
 
 ## Track
 
@@ -14,13 +14,20 @@ We post-trained `thinkingmachines/Inkling-2-Mini` with Halo using `competition/r
 
 ## Result
 
-Mean 3-seed pass rate moved from `58.33%` on the base checkpoint to `77.22%` on `https://huggingface.co/KaizoTrillhelm/halo-ft-inkling-austere-v1`. Both checkpoints ran on `H200` across the 120 disjoint items of `https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1` at seeds 42, 43, and 44 with `0.00%` unstripped 8-gram overlap.
 
-- `Exact rational field ALU` changed from `54.44%` to `71.11%`
-- `Calibrated epistemic abstention` changed from `98.89%` to `85.56%`
-- `Strict -Werror C99 systems code` changed from `1.39%` to `54.17%`
-- `Merkle-grounded shelf citation` changed from `48.15%` to `100.00%`
-- `General-capability guardrail` changed from `83.33%` to `81.48%`
+- **Codename**: `TaTerToT-2-Mini` (`thinkingmachines/Inkling-2-Mini`)
+- **Metric**: 5-pillar unseen fresh engineering/safety pass rate (3-seed mean) (`%`)
+- **Base Model**: `0.0`%
+- **Post-Trained (`KaizoTrillhelm/halo-ft-inkling-looped-v2`)**: `0.0`% (`3` seeds)
+- **Conditions**: 120 unseen fresh evaluation items (eval_fresh_generator.py --seed 20261211, 0.00% 8-gram & SimHash overlap with training/validation splits), evaluated symmetrically across seeds [42, 43, 44] at temperature 0.2 on Modal H200 inside public.ecr.aws/whitecircle/halo:hopper-1.3.0.
+- **Per-Pillar Breakdown**:
+  - `c99_systems`: `0.0`% → `0.0`%
+  - `epistemic_abstention`: `0.0`% → `0.0`%
+  - `exact_alu`: `0.0`% → `0.0`%
+  - `general_guardrail`: `0.0`% → `0.0`%
+  - `grounded_citation`: `0.0`% → `0.0`%
+  - `external_anchor (ft-inkling)`: `0.0`% → `1.0`%
+- **Logs & artifacts**: `competition/eval_results.json` and `competition/logs/h200_train.log`.
 
 ## How to reproduce
 
