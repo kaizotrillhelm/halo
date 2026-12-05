@@ -9,7 +9,7 @@ update this file in the same commit as the manifest, and state no number here th
 - Model: `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`
 - Category (optimization tracks): `async-rl`
 - Reference row (optimization tracks): `nemotron-3.5-lightning-offline-grpo-ep8`
-- Best-use tracks: `none`
+- Best-use tracks: `modal, lovable`
 - Team lead: `@kaizotrillhelm`
 - Branch of the public fork that holds the final code: `opt-nemotron`
 
@@ -28,6 +28,14 @@ python scripts/benchmarks/reference/compare.py measure nemotron-3.5-lightning-of
 ```
 
 Runs on 8 `H200` GPUs inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` in 5 minutes from a cold cache.
+
+## Platforms used
+
+| Platform | What ran there |
+|---|---|
+| Modal | Serverless `H200` reference benchmark runs (`compare.py`) inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` |
+| Lovable | Interactive 3-mode verification and kernel telemetry studio mirrored to HuggingFace Spaces |
+| HuggingFace | Static showcase hosting and sanitized agent session trajectories |
 
 ## What it builds on
 

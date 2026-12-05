@@ -1,63 +1,64 @@
 schema: 1
-
-track: "opt-nemotron"
-partner_tracks: []
-title: "Grouped Tensor-Core Mamba-2 chunk scan and 32k-tile chunked GRPO log-probabilities"
-description: >-
-  Replaces Nemotron-H's 5-einsum fp32 Mamba-2 intra-chunk scan and 8x group repeat_interleave with grouped bf16 Tensor-Core bmm contractions while preserving fp32 segment-sum state decay, and doubles CUDA chunked GRPO head_logprobs vocab tiles to 32,768 across Nemotron's 131,072 vocabulary.
-base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
-
+track: opt-nemotron
+partner_tracks:
+- modal
+- lovable
+title: Grouped Tensor-Core Mamba-2 chunk scan and 32k-tile chunked GRPO log-probabilities
+description: Replaces Nemotron-H's 5-einsum fp32 Mamba-2 intra-chunk scan and 8x group repeat_interleave with grouped
+  bf16 Tensor-Core bmm contractions while preserving fp32 segment-sum state decay, and doubles CUDA chunked GRPO
+  head_logprobs vocab tiles to 32,768 across Nemotron's 131,072 vocabulary.
+base_commit: db5cca3f2f529557a50dc9c76d116469dfbbdb32
 run:
-  command: "python scripts/benchmarks/reference/compare.py measure nemotron-3.5-lightning-offline-grpo-ep8 --point 1024x1"
-  config: "scripts/benchmarks/reference/configs/nemotron-3.5-lightning-offline-grpo-ep8.yaml"
+  command: python scripts/benchmarks/reference/compare.py measure nemotron-3.5-lightning-offline-grpo-ep8 --point
+    1024x1
+  config: scripts/benchmarks/reference/configs/nemotron-3.5-lightning-offline-grpo-ep8.yaml
   gpus: 8
-  hardware: "H200"
+  hardware: H200
   minutes: 5
-
 result:
-  metric: ""
-  unit: ""
+  metric: ''
+  unit: ''
   baseline: null
   value: null
   repeats: null
   seed: null
-  conditions: ""
+  conditions: ''
   points: []
-
 optimization:
-  category: "async-rl"
-  dataset: "openbmb/UltraFeedback"
-  subset: "train"
-  dataset_reason: "Reference row nemotron-3.5-lightning-offline-grpo-ep8 scores 2,048 UltraFeedback rollout groups."
-  post: ""
-
+  category: async-rl
+  dataset: openbmb/UltraFeedback
+  subset: train
+  dataset_reason: Reference row nemotron-3.5-lightning-offline-grpo-ep8 scores 2,048 UltraFeedback rollout groups.
+  post: ''
 finetune:
-  checkpoint: ""
-  recipe: ""
-  command: ""
-  dataset: ""
-  dataset_code: ""
+  checkpoint: ''
+  recipe: ''
+  command: ''
+  dataset: ''
+  dataset_code: ''
   generated_with: []
-  eval_command: ""
-  eval_data: ""
-  post: ""
-
+  eval_command: ''
+  eval_data: ''
+  post: ''
 partner:
-  used: ""
-  url: ""
-  video: ""
-
+  used: Modal serverless H200 workers running Halo reference benchmarks inside public.ecr.aws/whitecircle/halo:hopper-1.3.0;
+    Lovable interactive 3-mode verification and kernel telemetry studio mirrored to HuggingFace Spaces.
+  url: https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026
+  video: ''
 final_review: false
 trajectories:
-  - "https://huggingface.co/datasets/KaizoTrillhelm/halo-agent-trajectories-2026"
+- https://huggingface.co/datasets/KaizoTrillhelm/halo-competition-2026-trajectories
 builds_on: []
-writeup: "https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026"
+writeup: https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026
 artifacts: []
 agents:
-  - name: "Antigravity"
-    model: "Gemini"
-notes: ""
-limitations: "Grouped Tensor-Core bmm chunk scan accelerates CUDA bf16/fp16 Nemotron-H Mamba-2 layers; CPU tests keep fp32 contractions."
+- name: Antigravity
+  model: Gemini
+- name: Google AI Studio
+  model: Gemini
+notes: ''
+limitations: Grouped Tensor-Core bmm chunk scan accelerates CUDA bf16/fp16 Nemotron-H Mamba-2 layers; CPU tests
+  keep fp32 contractions.
 extra:
-  model: "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"
-  reference_row: "nemotron-3.5-lightning-offline-grpo-ep8"
+  model: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+  reference_row: nemotron-3.5-lightning-offline-grpo-ep8
