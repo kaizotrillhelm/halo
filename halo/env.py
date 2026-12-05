@@ -133,6 +133,11 @@ def sft_compact_head_enabled() -> bool:
     return env_flag("HALO_SFT_COMPACT_HEAD", default=True)
 
 
+def gc_plan_auto_enabled() -> bool:
+    """Enable automatic step-2 Suffix-First LIFO gradient-checkpointing relaxation on GPU runs."""
+    return env_flag("HALO_GC_PLAN_AUTO", default=True)
+
+
 def watchdog_bounded_seconds() -> float:
     """Longest a rank may block in one rollout call, since every peer waits at the next collective."""
     return nccl_timeout().total_seconds() * WATCHDOG_WARN_FRACTION

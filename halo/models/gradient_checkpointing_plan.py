@@ -3,7 +3,8 @@ step. Policies replay the same forward, so losses and gradients match full check
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import math
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import torch
@@ -206,4 +207,60 @@ def apply_checkpointing_policy(model: torch.nn.Module, every_n_layers: int) -> i
         )
     for index, layer in enumerate(layers):
         layer.gradient_checkpointing = every_n_layers != CHECKPOINTING_OFF and index % every_n_layers == 0
+    return sum(layer.gradient_checkpointing for layer in layers)
+
+
+def scale_unpacked_step_memory(mem: StepMemory, base_allocated: int, seq_scale: float) -> StepMemory:
+    """Conservatively projects Step-2 unpacked activation bytes to worst-case ``max_length``."""
+    if seq_scale <= 1.0:
+        return mem
+
+    def _scale_act(peak_val: int) -> int:
+        return base_allocated + math.ceil(max(0, peak_val - base_allocated) * seq_scale)
+
+    head_scaled = _scale_act(mem.head_phase_peak)
+    bwd_scaled = _scale_act(mem.backward_peak)
+    return replace(
+        mem,
+        peak=max(_scale_act(mem.peak), head_scaled, bwd_scaled),
+        head_phase_peak=head_scaled,
+        backward_peak=bwd_scaled,
+        layer_recompute_bytes=math.ceil(mem.layer_recompute_bytes * seq_scale),
+        layer_input_bytes=math.ceil(mem.layer_input_bytes * seq_scale),
+    )
+
+
+def select_lifo_uncheckpointed_layers(
+    mem: StepMemory,
+    budget_bytes: int,
+    layer_visits: tuple[int, ...],
+) -> set[int]:
+    """Suffix-First LIFO Knapsack relaxation: uncheckpoints from top layer downward so backward frees retained
+    activations before any checkpointed layer allocates recompute workspace."""
+    delta_per_visit = max(0, mem.layer_recompute_bytes - mem.layer_input_bytes)
+    usable_budget = budget_bytes - mem.non_torch_bytes
+    if mem.peak > usable_budget:
+        return set()
+    if delta_per_visit == 0:
+        return set(range(len(layer_visits)))
+
+    bwd_no_recompute = max(0, mem.backward_peak - mem.layer_recompute_bytes)
+    limiting_base = max(mem.head_phase_peak, bwd_no_recompute)
+    visit_budget = max(0, (usable_budget - limiting_base) // delta_per_visit)
+
+    chosen: set[int] = set()
+    used_visits = 0
+    for layer_idx in range(len(layer_visits) - 1, -1, -1):
+        v_i = layer_visits[layer_idx]
+        if used_visits + v_i <= visit_budget:
+            chosen.add(layer_idx)
+            used_visits += v_i
+    return chosen
+
+
+def apply_lifo_checkpoint_plan(model: torch.nn.Module, uncheckpointed: set[int]) -> int:
+    """Applies per-layer ``gradient_checkpointing`` flags in-place before ``MEASURED_FROM_STEP = 6``."""
+    layers = plan_layers(model)
+    for idx, layer in enumerate(layers):
+        layer.gradient_checkpointing = idx not in uncheckpointed
     return sum(layer.gradient_checkpointing for layer in layers)

@@ -20,6 +20,7 @@ from halo.distributed.grad_reduce import GRAD_BUCKET_MB
 from halo.env import (
     fs_probe_timeout,
     fused_lora_linear_enabled,
+    gc_plan_auto_enabled,
     nccl_timeout,
     sft_compact_head_enabled,
     store_timeout,
@@ -58,6 +59,7 @@ def rank_uniform_settings() -> dict[str, object]:
         "HALO_FLEX_SLIDING": flex_sliding_enabled(),
         "HALO_FP32_MATMUL_PRECISION": resolved_float32_matmul_precision(),
         "HALO_FUSED_LORA_LINEAR": fused_lora_linear_enabled(),
+        "HALO_GC_PLAN_AUTO": gc_plan_auto_enabled(),
         "HALO_SFT_COMPACT_HEAD": sft_compact_head_enabled(),
         "HALO_WEIGHT_SYNC_GATHER_AHEAD": weight_sync_gather_ahead(),
         "HALO_WEIGHT_SYNC_PARITY_PROBE": resolve_parity_probe_mode(),

@@ -7,6 +7,7 @@ import functools
 import json
 import logging
 import os
+import sys
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 
@@ -18,6 +19,7 @@ from transformers import TrainerCallback
 from halo.checkpoint.atomic import staged_file
 from halo.checkpoint.format import RUN_PLAN_FILE
 from halo.distributed.parallelism_config import ParallelismConfig
+from halo.env import gc_plan_auto_enabled
 from halo.hardware import detect_gpu_model
 from halo.models.gradient_checkpointing import in_backward_pass
 from halo.models.gradient_checkpointing_plan import (
@@ -27,6 +29,7 @@ from halo.models.gradient_checkpointing_plan import (
     PlanContext,
     StepMemory,
     apply_checkpointing_policy,
+    apply_lifo_checkpoint_plan,
     candidate_policies,
     fingerprint_mismatches,
     plan_budget_bytes,
@@ -34,8 +37,10 @@ from halo.models.gradient_checkpointing_plan import (
     recompute_floor_index,
     reject_unplannable_run,
     resolve_policy,
+    scale_unpacked_step_memory,
+    select_lifo_uncheckpointed_layers,
 )
-from halo.models.introspection.loops import is_looped
+from halo.models.introspection.loops import is_looped, layer_passes
 from halo.runtime.consensus import (
     DeferredRankFailure,
     barrier_on_exit,
@@ -95,6 +100,8 @@ class StepMemoryProbe:
         self._backward_peak: int | None = None
         self._recompute: list[int] = []
         self._layer_input = 0
+        self.measured_seq_len = 0
+        self.base_allocated = reader.allocated()
         self._in_backward_recompute = False
         self._checkpoint_funcs = {layer: layer._gradient_checkpointing_func for layer in plan_layers(model)}
         for layer, checkpoint in self._checkpoint_funcs.items():
@@ -140,6 +147,8 @@ class StepMemoryProbe:
             self._in_backward_recompute = False
             if args and isinstance(args[0], torch.Tensor):
                 self._layer_input = args[0].untyped_storage().nbytes()
+                if args[0].ndim >= 2:
+                    self.measured_seq_len = max(self.measured_seq_len, int(args[0].shape[1]))
             return function(*args, **kwargs)
         if not self._in_backward_recompute:
             self._head_phase_peak = max(self._head_phase_peak, self._reader.peak())
@@ -385,3 +394,120 @@ def build_gradient_checkpointing_plan_callback(
     )
     floor_index = restore_recompute_floor(training_config.output_dir, fingerprint, context.num_layers)
     return GradientCheckpointingPlanCallback(context, total_device_bytes=total_device_bytes, floor_index=floor_index)
+
+
+
+class LifoCheckpointingPlanCallback(TrainerCallback):
+    """Step-2 Suffix-First LIFO activation retention supporting unpacked ``max_length`` scaling and looped layers."""
+
+    def __init__(
+        self,
+        *,
+        total_device_bytes: int,
+        ep_group_size: int,
+        packed_rows: bool,
+        max_length: int | None,
+        layer_visits: tuple[int, ...],
+        reader: MemoryReader = CUDA_MEMORY,
+    ):
+        self.total_device_bytes = total_device_bytes
+        self.ep_group_size = ep_group_size
+        self.packed_rows = packed_rows
+        self.max_length = max_length
+        self.layer_visits = layer_visits
+        self.reader = reader
+        self._steps_begun = 0
+        self._applied = False
+        self._probe: StepMemoryProbe | None = None
+
+    def on_step_begin(self, args, state, control, model=None, **kwargs):
+        self._steps_begun += 1
+        if not self._applied and self._steps_begun == MEASURE_STEP:
+            self._probe = StepMemoryProbe(model, self.reader)
+
+    def on_pre_optimizer_step(self, args, state, control, **kwargs):
+        if self._probe is not None:
+            self._probe.mark_backward_end()
+
+    def on_step_end(self, args, state, control, model=None, **kwargs):
+        if self._probe is None:
+            return
+        probe = self._probe
+        self._probe = None
+        self._applied = True
+        reading = probe.close()
+        has_reading = rank_min([1 if reading is not None else 0])[0]
+        if not has_reading or reading is None:
+            return
+        seq_scale = 1.0
+        if not self.packed_rows and self.max_length and probe.measured_seq_len > 0:
+            seq_scale = max(1.0, float(self.max_length) / float(probe.measured_seq_len))
+        scaled_local = scale_unpacked_step_memory(reading, probe.base_allocated, seq_scale)
+        world = step_memory_across_ranks(scaled_local)
+        budget = plan_budget_bytes(world, self.total_device_bytes, self.ep_group_size)
+        uncheckpointed = select_lifo_uncheckpointed_layers(world, budget, self.layer_visits)
+        kept_ckpt = apply_lifo_checkpoint_plan(model, uncheckpointed)
+        if is_global_main_process():
+            gib = 2**30
+            logger.info(
+                f"LIFO checkpointing plan at step {state.global_step}: uncheckpointed {len(uncheckpointed)}/"
+                f"{len(self.layer_visits)} layers ({kept_ckpt} checkpointed, seq_scale={seq_scale:.2f}, "
+                f"budget={budget / gib:.2f} GiB, step2_peak={world.peak / gib:.2f} GiB)."
+            )
+
+
+def maybe_build_lifo_plan_callback(
+    script_args,
+    training_config,
+    model,
+    parallelism_config: ParallelismConfig,
+    trainer_cls: type,
+    *,
+    packed_rows: bool,
+    multimodal_rows: bool,
+) -> LifoCheckpointingPlanCallback | None:
+    """Returns automatic CUDA Suffix-First LIFO callback when safe, or None on CPU/mock/explicit-off runs."""
+    if (
+        not gc_plan_auto_enabled()
+        or not torch.cuda.is_available()
+        or not isinstance(model, torch.nn.Module)
+        or getattr(script_args, "gradient_checkpointing_plan", "off") != "off"
+        or any(arg.startswith("--gradient_checkpointing_plan") for arg in sys.argv[1:])
+        or getattr(training_config, "full_determinism", False)
+        or getattr(training_config, "resume_from_checkpoint", None) is not None
+        or getattr(script_args, "mtp_train_scope", None) == "head_only"
+    ):
+        return None
+    first_param = next(model.parameters(), None)
+    if first_param is None or not first_param.is_cuda:
+        return None
+    layers = plan_layers(model)
+    if not layers:
+        return None
+    gc_kwargs = getattr(training_config, "gradient_checkpointing_kwargs", None) or {}
+    if (
+        not getattr(training_config, "gradient_checkpointing", False)
+        or "every_n_layers" in gc_kwargs
+        or bool(gc_kwargs.get("offload", False))
+        or parallelism_config.pp_size > 1
+        or bool(getattr(training_config, "torch_compile", False))
+        or getattr(trainer_cls, "SYNCS_TO_EXTERNAL_GENERATOR", False)
+        or bool(getattr(training_config, "auto_find_batch_size", False))
+        or multimodal_rows
+    ):
+        return None
+    attn_impl = getattr(model.config, "_attn_implementation", None)
+    max_len = getattr(training_config, "max_length", None)
+    if not packed_rows and (max_len is None or attn_impl == "eager"):
+        return None
+    visits = layer_passes(model.config)
+    if len(visits) != len(layers):
+        visits = (1,) * len(layers)
+    total_device_bytes = rank_min([torch.cuda.get_device_properties(torch.cuda.current_device()).total_memory])[0]
+    return LifoCheckpointingPlanCallback(
+        total_device_bytes=total_device_bytes,
+        ep_group_size=parallelism_config.ep_group_size,
+        packed_rows=packed_rows,
+        max_length=max_len,
+        layer_visits=visits,
+    )
