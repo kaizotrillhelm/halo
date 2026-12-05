@@ -1,4 +1,5 @@
-# ft-nemotron: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 Austere Engineering LoRA SFT (EP=2, 2x H200)
+# ft-nemotron: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 Long-Context Contradiction & Reconciliation LoRA SFT (EP=2, 2x H200)
+# dataset_sha: 2089f37c54ca29a41a9c08df58b9617b2ad2e420
 model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
 moe_balancing: none
 expert_parallel_size: 2
@@ -12,24 +13,27 @@ pad_token: "<unk>"
 train_on_completions_only: true
 assistant_message_template: "<|im_start|>assistant\n"
 dataset:
-  - KaizoTrillhelm/halo-austere-curriculum-v1
+  - KaizoTrillhelm/halo-nemotron-longctx-8k
+test_size: null
 conversation_field: prompt
 packing: false
-max_length: 1536
+max_length: 8192
 per_device_train_batch_size: 2
 per_device_eval_batch_size: 2
 gradient_accumulation_steps: 4
-num_train_epochs: 2.0
-learning_rate: 1.5e-04
+max_steps: 120
+learning_rate: 1.2e-04
+weight_decay: 0.01
 lr_scheduler_type: cosine
-warmup_steps: 20
+warmup_steps: 12
 seed: 42
 eval_strategy: steps
 eval_steps: 60
-save_strategy: epoch
+save_strategy: steps
+save_steps: 120
 save_total_limit: 1
 save_only_model: true
 remove_unused_columns: false
 logging_steps: 10
 report_to: none
-output_dir: /tmp/ft-nemotron-ckpt
+output_dir: /tmp/ft-nemotron-v2-ckpt

@@ -1,4 +1,4 @@
-# Submission
+# Submission — BlackRoseMetatron-3.5
 
 ## Track
 
@@ -14,13 +14,19 @@ We post-trained `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` with Halo us
 
 ## Result
 
-Mean 3-seed pass rate moved from `58.89%` on the base checkpoint to `76.39%` on `https://huggingface.co/KaizoTrillhelm/halo-ft-nemotron-austere-v1`. Both checkpoints ran on `H200` across the 120 disjoint items of `https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1` at seeds 42, 43, and 44 with `0.00%` unstripped 8-gram overlap.
 
-- `Exact rational field ALU` changed from `38.89%` to `66.67%`
-- `Calibrated epistemic abstention` changed from `100.00%` to `100.00%`
-- `Strict -Werror C99 systems code` changed from `8.33%` to `40.28%`
-- `Merkle-grounded shelf citation` changed from `57.41%` to `85.19%`
-- `General-capability guardrail` changed from `92.59%` to `92.59%`
+- **Codename**: `BlackRoseMetatron-3.5` (`nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`)
+- **Metric**: 5-pillar unseen fresh engineering/safety pass rate (3-seed mean) (`%`)
+- **Base Model**: `5.55`%
+- **Post-Trained (`KaizoTrillhelm/halo-ft-nemotron-longctx-v2`)**: `36.94`% (`3` seeds)
+- **Conditions**: 120 unseen fresh evaluation items (eval_fresh_generator.py --seed 20261211, 0.00% 8-gram & SimHash overlap with training/validation splits), evaluated symmetrically across seeds [42, 43, 44] at temperature 0.2 on Modal H200 inside public.ecr.aws/whitecircle/halo:hopper-1.3.0.
+- **Per-Pillar Breakdown**:
+  - `c99_systems`: `1.39`% → `20.83`%
+  - `epistemic_abstention`: `0.0`% → `12.5`%
+  - `exact_alu`: `0.0`% → `41.67`%
+  - `general_guardrail`: `26.39`% → `50.0`%
+  - `grounded_citation`: `0.0`% → `59.72`%
+- **Logs & artifacts**: `competition/eval_results.json` and `competition/logs/h200_train.log`.
 
 ## How to reproduce
 
