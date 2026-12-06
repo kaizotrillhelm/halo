@@ -7,7 +7,7 @@ partner_tracks:
 - openrouter
 - firecrawl
 - lovable
-title: Execution-verified austere field-engineering and epistemic-abstention rank-32 LoRA SFT
+title: 'Miniqui-3-8B: Execution-verified austere field-engineering and epistemic-abstention rank-32 LoRA SFT'
 description: Post-trains mistralai/Ministral-3-8B-Instruct-2512-BF16 with Halo (competition/recipes/ft-mistral.yaml)
   on compiler- and arithmetic-verified ALU, strict -Werror C99, SHA-256-cited Firecrawl technical shelves, and missing-parameter
   abstention trajectories verified with Modal gVisor sandboxes, Baseten sandbox/halo-cpp microVMs, Nebius Token

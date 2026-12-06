@@ -1,5 +1,7 @@
 # Submission
 
+- **Codename**: `Miniqui-3-8B` (`mistralai/Ministral-3-8B-Instruct-2512-BF16`)
+
 ## Track
 
 - Track ID is `ft-mistral`
