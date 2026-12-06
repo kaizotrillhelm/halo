@@ -3,7 +3,7 @@ track: opt-nemotron
 partner_tracks:
 - modal
 - lovable
-title: Grouped Tensor-Core Mamba-2 chunk scan and 32k-tile chunked GRPO log-probabilities
+title: 'BlackRoseMetatron-3.5: Grouped Tensor-Core Mamba-2 chunk scan and 32k-tile chunked GRPO log-probabilities'
 description: Replaces Nemotron-H's 5-einsum fp32 Mamba-2 intra-chunk scan and 8x group repeat_interleave with grouped
   bf16 Tensor-Core bmm contractions while preserving fp32 segment-sum state decay, and doubles CUDA chunked GRPO
   head_logprobs vocab tiles to 32,768 across Nemotron's 131,072 vocabulary.

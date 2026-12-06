@@ -1,5 +1,7 @@
 # Submission
 
+- **Codename**: `BlackRoseMetatron-3.5` (`nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`)
+
 <!-- One page at most. This file says in words what submission.yaml says in fields, so keep the two in step:
 update this file in the same commit as the manifest, and state no number here that the manifest does not hold. -->
 
