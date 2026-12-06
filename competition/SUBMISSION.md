@@ -1,5 +1,7 @@
 # Submission
 
+- **Codename**: `TaTerToT-2-Mini` (`thinkingmachines/Inkling-2-Mini`)
+
 ## Track
 
 - Track ID is `ft-inkling`
