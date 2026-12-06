@@ -1,5 +1,7 @@
 # Submission
 
+- **Codename**: `Sally3-4B` (`Qwen/Qwen3-4B-Instruct-2507`)
+
 ## Track
 
 - Track ID is `ft-hf`
