@@ -66,11 +66,15 @@ finetune:
   eval_data: https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1
   post: ''
 partner:
-  used: 'Modal serverless H200 GPU workers and gVisor ModalSandbox C99 verification; Baseten BasetenSandbox (sandbox/halo-cpp:b019fe1569fbb339c32d2-09a51cea,
-    17/17 two-unit C99 and ALU parity, 0.0% fault-injection false positives) and Model API synthesis; Nebius Token
-    Factory Apache-2.0 open-weight synthesis (Qwen/Qwen3-30B-A3B-Instruct-2507) and 240-request multi-teacher binary
-    rubric audit; Firecrawl technical documentation shelves (10 cached docs, 176 SHA-256 chunks); OpenRouter zero-retention
-    (data_collection: deny) blind rubric checks; Lovable 3-mode showcase studio synced with HuggingFace Spaces.'
+  used: 'Modal serverless H200 and B200 GPU workers and gVisor ModalSandbox C99 verification; Baseten BasetenSandbox
+    (sandbox/halo-cpp, 17/17 two-unit C99 and ALU parity, 0.0% fault-injection false positives) and Model API rollout
+    serving (178.11 tok/s live decode, 3.71x T_0 speculative speedup, min_replicas=0); Nebius Token Factory Apache-2.0
+    open-weight synthesis and multi-model blind comparative evaluation; OpenRouter zero-retention (data_collection:
+    deny) verbatim-quote veto verification (100% hack recall, 0.0% thought-only false vetoes) and 3-vendor position-swapped
+    blind jury; Firecrawl live technical search and SHA-256 Merkle-grounded offline documentation shelves; Lovable
+    client-side zero-GPU 4-look Spatial CSG, VoxelCode, window.seek(t), and KaizOS-HAL 4-press input studio mirrored
+    with HuggingFace Spaces; White Circle View.FULL policies, two 5-item atomic checklists (0% to 100% active Dr.
+    GRPO gradient groups), poisoned tool-output defense, and BaxBench OWASP checks under halo-grpo.'
   url: https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026
   video: ''
 final_review: false
@@ -92,6 +96,12 @@ artifacts:
 - competition/partner_kits/modal_parity_report.json
 - competition/partner_kits/nebius_audit_report.json
 - competition/partner_kits/shelf_manifest.json
+- competition/partner_kits/policies.json
+- competition/partner_kits/whitecircle_checklist_baxbench_report.json
+- competition/partner_kits/baseten_throughput_report.json
+- competition/partner_kits/openrouter_audit_report.json
+- competition/partner_kits/firecrawl_alexandria_report.json
+- competition/partner_kits/roy3_halo_callback_report.json
 agents:
 - name: Antigravity
   model: Gemini
