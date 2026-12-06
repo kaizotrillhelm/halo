@@ -1,5 +1,7 @@
 # Submission
 
+- **Codename**: `Muse-Walker-30B` (`meta-models/Muse-Glimmer-30B`)
+
 ## Track
 
 - Track ID is `ft-meta`
