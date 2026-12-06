@@ -1,5 +1,7 @@
 # Submission
 
+- **Codename**: `Julius-4-26B-A4B` (`google/gemma-4-26B-A4B-it`)
+
 ## Track
 
 - Track ID is `ft-gemma`

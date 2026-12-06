@@ -8,7 +8,8 @@ partner_tracks:
 - firecrawl
 - lovable
 - white-circle
-title: Execution-verified austere field-engineering and epistemic-abstention EP=2 rank-32 LoRA SFT
+title: 'Julius-4-26B-A4B: Execution-verified austere field-engineering and epistemic-abstention EP=2 rank-32 LoRA
+  SFT'
 description: Post-trains google/gemma-4-26B-A4B-it with Halo (competition/recipes/ft-gemma.yaml) on compiler- and
   arithmetic-verified ALU, strict -Werror C99, SHA-256-cited Firecrawl technical shelves, and missing-parameter
   abstention trajectories verified with Modal gVisor sandboxes, Baseten sandbox/halo-cpp microVMs, Nebius Token
