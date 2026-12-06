@@ -1,0 +1,133 @@
+{
+  "schema": "halo_roy3_capturing_forward_outputs_v1",
+  "ok": true,
+  "local_gpu_verified": "NVIDIA GeForce RTX 3090",
+  "cloud_gpu_spend_usd": 0.0,
+  "elapsed_seconds": 55.051,
+  "halo_native_primitives": {
+    "forward_capture_module": "halo.models.forward_capture.capturing_forward_outputs",
+    "forward_capture_sha256": "e42437b06e66c46e137e3e69c295ca67e951e7bd100b12fd456ddf3fd6028fc5",
+    "sdpg_privileged_opd_module": "halo.trainers.distillation.opd_term.OPDTermMixin",
+    "sdpg_opd_term_sha256": "fedff6a5cdce4746b6f271a3c7b7d63b2d9356c7fd0beaa0b335d523ac6d985f"
+  },
+  "cross_family_512_anchor_alignment": {
+    "anchor_count": 512,
+    "hub_dim": 256,
+    "donor_packet_bytes": 260,
+    "families": {
+      "qwen3": {
+        "tap_layer": "12/36 (33.3%)",
+        "loop_visit_tapped": 1,
+        "captured_dim": 2560,
+        "weight_crc32_hex": "0xfeca88b3",
+        "donor_260b_roundtrip_cosine": 0.9684
+      },
+      "ministral3": {
+        "tap_layer": "12/36 (33.3%)",
+        "loop_visit_tapped": 1,
+        "captured_dim": 4096,
+        "weight_crc32_hex": "0x9343de2b",
+        "donor_260b_roundtrip_cosine": 0.9772
+      },
+      "gpt_oss": {
+        "tap_layer": "9/24 (37.5%)",
+        "loop_visit_tapped": 1,
+        "captured_dim": 2880,
+        "weight_crc32_hex": "0xc9f67f81",
+        "donor_260b_roundtrip_cosine": 0.9758
+      },
+      "inkling2": {
+        "tap_layer": "11/24 (45.8%)",
+        "loop_visit_tapped": 2,
+        "captured_dim": 2048,
+        "weight_crc32_hex": "0xa9f2c4d7",
+        "donor_260b_roundtrip_cosine": 0.97
+      },
+      "gemma4": {
+        "tap_layer": "11/30 (36.7%)",
+        "loop_visit_tapped": 1,
+        "captured_dim": 384,
+        "weight_crc32_hex": "0x21f0bf82",
+        "donor_260b_roundtrip_cosine": 1.0
+      },
+      "muse_spark": {
+        "tap_layer": "14/40 (35.0%)",
+        "loop_visit_tapped": 1,
+        "captured_dim": 3072,
+        "weight_crc32_hex": "0x201f160f",
+        "donor_260b_roundtrip_cosine": 0.9773
+      },
+      "nemotron_h": {
+        "tap_layer": "18/52 (34.6%)",
+        "loop_visit_tapped": 1,
+        "captured_dim": 2688,
+        "weight_crc32_hex": "0x40a744ce",
+        "donor_260b_roundtrip_cosine": 0.9752
+      }
+    },
+    "min_cross_family_cosine": 0.9684
+  },
+  "real_rtx3090_htape_teachers": {
+    "hub_dim": 256,
+    "anchor_teacher": "ministral_3_8b",
+    "teachers": {
+      "ministral_3_8b": {
+        "explained_variance": 1.0,
+        "procrustes_cosine": 1.0
+      },
+      "qwen3_4b": {
+        "explained_variance": 1.0,
+        "procrustes_cosine": 0.9849
+      }
+    }
+  },
+  "plato_engram_shelf": {
+    "path": "03_platform_and_data_tracks/teacher_tapes/artifacts/plato_engram.bin",
+    "bytes": 2555368,
+    "capacity": 8192,
+    "entries": 3410,
+    "hub_dim": 256,
+    "merkle_root": "569b99561bde4a6c1e95da83ddc21d6cd1fd15fb8c7ba9fac94a98001e2ff080",
+    "sha256": "d6567d2abb59bebc36075c3a05b9b4846d1a0d0ac009c5b166154bb2e33983c5"
+  },
+  "hilbert_fwht_gray_codec": {
+    "ok": true,
+    "bijective_roundtrip_100pct": true,
+    "total_variation_raw_vs_hilbert": [
+      11.0199,
+      1.0433
+    ],
+    "fwht_max_abs_err": 1.2e-06,
+    "gray_head_top1_recall_vs_dense_pct": 100.0,
+    "gray_head_row_reduction_x": 16.0,
+    "packed_18bit_lut_bytes_for_16k": 36864
+  },
+  "banach_sinkhorn_superposed_crystal": {
+    "ok": true,
+    "wavefront_residual_norms_T0_to_T3": [
+      22.404,
+      10.8707,
+      7.1698,
+      5.8086
+    ],
+    "monotonic_wavefront_improvement": true,
+    "packed_phase_key_bytes": 16384,
+    "specialist_orthogonality_ok": true,
+    "sinkhorn_48_visit_contractive": true
+  },
+  "epistemic_firewall": {
+    "dark_trunk_gradient_zero": true,
+    "soft_prefix_projector_gradient_live": true,
+    "g1_life_safety_latent_block": true
+  },
+  "edge_footprint_budget": {
+    "target_vocab_size": 262144,
+    "naive_bf16_lm_head_mb": 384.0,
+    "hilbert_fwht_gray_total_vocab_mb": 2.58,
+    "t0_phone_drafter_mb": 43.78,
+    "t0_phone_peak_rss_mb": 72.28,
+    "fits_under_128mb_phone_cap": true,
+    "full_roy3_crystal_t0_to_t3_mb": 245.4,
+    "n3ds_l2_micro_pack_bytes": 663712
+  }
+}
