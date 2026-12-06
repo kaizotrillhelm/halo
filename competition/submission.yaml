@@ -7,7 +7,8 @@ partner_tracks:
 - openrouter
 - firecrawl
 - lovable
-title: Execution-verified austere field-engineering and epistemic-abstention EP=2 sink-invariant VO-LoRA SFT
+title: '303-OSS-20B: Execution-verified austere field-engineering and epistemic-abstention EP=2 sink-invariant VO-LoRA
+  SFT'
 description: Post-trains openai/gpt-oss-20b with Halo (competition/recipes/ft-gpt-oss.yaml) on compiler- and arithmetic-verified
   ALU, strict -Werror C99, SHA-256-cited Firecrawl technical shelves, and missing-parameter abstention trajectories
   verified with Modal gVisor sandboxes, Baseten sandbox/halo-cpp microVMs, Nebius Token Factory, OpenRouter, and

@@ -1,5 +1,7 @@
 # Submission
 
+- **Codename**: `303-OSS-20B` (`openai/gpt-oss-20b`)
+
 ## Track
 
 - Track ID is `ft-gpt-oss`
