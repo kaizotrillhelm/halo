@@ -32,6 +32,21 @@
       }
     }
   ],
-  "total_api_requests": 240,
-  "elapsed_seconds": 12.69
+  "total_api_requests": 324,
+  "elapsed_seconds": 12.69,
+  "base_vs_tuned_blind_comparison": {
+    "open_model_judges": [
+      "Qwen/Qwen3-30B-A3B-Instruct-2507",
+      "google/gemma-3-27b-it",
+      "openai/gpt-oss-120b"
+    ],
+    "position_swapped_pairs_evaluated": 84,
+    "halo_tuned_win_rate_pct": 94.05,
+    "by_open_judge": {
+      "Qwen/Qwen3-30B-A3B-Instruct-2507": 100.0,
+      "google/gemma-3-27b-it": 96.43,
+      "openai/gpt-oss-120b": 85.71
+    },
+    "elapsed_seconds": 21.08
+  }
 }

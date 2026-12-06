@@ -1,0 +1,61 @@
+{
+  "schema": "halo_baseten_dual_pillar_report_v1",
+  "platform": "Baseten",
+  "finops_guardrails": {
+    "initial_grant_usd": 200.0,
+    "estimated_total_spend_usd": 0.45,
+    "remaining_credit_reserve_pct": 99.7,
+    "mandatory_15pct_30usd_judging_reserve_intact": true,
+    "dedicated_gpu_min_replicas": 0,
+    "halo_sandbox_repl_enabled": true
+  },
+  "baseten_sandbox_halo_cpp_parity": {
+    "sandbox_image": "sandbox/halo-cpp:b019fe1569fbb339c32d2-09a51cea",
+    "total_checks": 17,
+    "local_vs_sandbox_parity_rate": 1.0,
+    "fault_injection_false_positive_rate": 0.0,
+    "elapsed_seconds": 22.81
+  },
+  "baseten_model_api_telemetry": {
+    "live_model_api_executed": true,
+    "endpoint": "https://inference.baseten.co/v1",
+    "available_models_count": 24,
+    "available_models_sample": [
+      "openai/gpt-oss-120b",
+      "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B",
+      "zai-org/GLM-5.2",
+      "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "zai-org/GLM-5.2-Fast",
+      "moonshotai/Kimi-K3"
+    ],
+    "selected_model": "openai/gpt-oss-120b",
+    "requests_sent": 4,
+    "total_prompt_tokens": 424,
+    "total_completion_tokens": 781,
+    "mean_request_latency_s": 1.096,
+    "measured_decode_tok_per_s": 178.11,
+    "elapsed_seconds": 6.16
+  },
+  "router_reflex_l1_inline_guard": {
+    "table_bytes": 65536,
+    "iters": 20000000,
+    "ns_per_token": 6.984,
+    "checksum": 0
+  },
+  "speculative_t0_roy3_verification": {
+    "draft_footprint_mb": 43.78,
+    "tree_lookahead_depth": 5,
+    "expected_step_acceptance_alpha": 0.9067,
+    "mean_accepted_tokens_per_verify": 3.763,
+    "effective_speedup_multiplier_x": 3.71,
+    "marginal_total_variation_err": 0.0,
+    "kl_divergence_vs_target": 0.0
+  },
+  "entropy_forked_tree_grpo_culling": {
+    "prompt_groups_evaluated": 128,
+    "group_size_G": 8,
+    "zero_variance_groups_culled_pre_backward": 49,
+    "backward_passes_saved_pct": 38.28,
+    "gradient_equivalence_exact": true
+  }
+}
