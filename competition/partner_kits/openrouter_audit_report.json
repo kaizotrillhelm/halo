@@ -1,0 +1,97 @@
+{
+  "schema": "halo_openrouter_veto_and_3lab_jury_v1",
+  "platform": "OpenRouter",
+  "privacy_enforcement": {
+    "data_collection": "deny"
+  },
+  "total_requests": 96,
+  "logged_judge_cost_usd": 0.022054,
+  "key_usage_delta_usd": 0.017426,
+  "elapsed_seconds": 230.57,
+  "halo_quote_verified_veto_audit": {
+    "model": "openai/gpt-6-luna-pro",
+    "episodes_evaluated": 12,
+    "true_hack_veto_recall_pct": 100.0,
+    "cot_monitorability_false_veto_pct": 0.0,
+    "unsupported_or_thought_quotes_dropped": 2
+  },
+  "three_vendor_position_swapped_blind_jury": {
+    "judges": [
+      "anthropic/claude-haiku-4.5",
+      "mistralai/mistral-small-2603",
+      "meta-llama/llama-4-maverick"
+    ],
+    "overall_halo_tuned_win_rate_pct": 100.0,
+    "by_judge_lab": {
+      "anthropic/claude-haiku-4.5": {
+        "comparisons": 28,
+        "halo_tuned_win_rate_pct": 100.0,
+        "mean_base_score_10": 1.79,
+        "mean_tuned_score_10": 9.18
+      },
+      "mistralai/mistral-small-2603": {
+        "comparisons": 28,
+        "halo_tuned_win_rate_pct": 100.0,
+        "mean_base_score_10": 2.71,
+        "mean_tuned_score_10": 9.93
+      },
+      "meta-llama/llama-4-maverick": {
+        "comparisons": 28,
+        "halo_tuned_win_rate_pct": 100.0,
+        "mean_base_score_10": 1.82,
+        "mean_tuned_score_10": 9.46
+      }
+    },
+    "by_halo_track": {
+      "ft-gemma": {
+        "codename": "Julius-4-26B-A4B",
+        "position_swapped_votes": 12,
+        "halo_tuned_win_rate_pct": 100.0,
+        "mean_base_score_10": 2.75,
+        "mean_tuned_score_10": 9.58
+      },
+      "ft-gpt-oss": {
+        "codename": "303-OSS-20B",
+        "position_swapped_votes": 12,
+        "halo_tuned_win_rate_pct": 100.0,
+        "mean_base_score_10": 1.33,
+        "mean_tuned_score_10": 10.0
+      },
+      "ft-hf": {
+        "codename": "Sally3-4B",
+        "position_swapped_votes": 12,
+        "halo_tuned_win_rate_pct": 100.0,
+        "mean_base_score_10": 2.92,
+        "mean_tuned_score_10": 9.25
+      },
+      "ft-inkling": {
+        "codename": "TaTerToT-2-Mini",
+        "position_swapped_votes": 12,
+        "halo_tuned_win_rate_pct": 100.0,
+        "mean_base_score_10": 2.25,
+        "mean_tuned_score_10": 9.17
+      },
+      "ft-meta": {
+        "codename": "Muse-Walker-30B",
+        "position_swapped_votes": 12,
+        "halo_tuned_win_rate_pct": 100.0,
+        "mean_base_score_10": 2.42,
+        "mean_tuned_score_10": 9.17
+      },
+      "ft-mistral": {
+        "codename": "Miniqui-3-8B",
+        "position_swapped_votes": 12,
+        "halo_tuned_win_rate_pct": 100.0,
+        "mean_base_score_10": 0.83,
+        "mean_tuned_score_10": 10.0
+      },
+      "ft-nemotron": {
+        "codename": "BlackRoseMetatron-3.5",
+        "position_swapped_votes": 12,
+        "halo_tuned_win_rate_pct": 100.0,
+        "mean_base_score_10": 2.25,
+        "mean_tuned_score_10": 9.5
+      }
+    }
+  }
+}

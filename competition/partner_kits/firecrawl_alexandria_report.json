@@ -1,0 +1,94 @@
+{
+  "schema": "halo_firecrawl_search_and_shelves_v1",
+  "platform": "Firecrawl",
+  "live_search_queries_executed": 5,
+  "live_grounded_results_hashed": 14,
+  "existing_sqlite_cached_shelves": {
+    "documents_count": 10,
+    "sha256_chunks_count": 176,
+    "engram_mmap_table": "03_platform_and_data_tracks/firecrawl_shelves/compiled/engram_table.bin"
+  },
+  "elapsed_seconds": 36.92,
+  "sample_grounded_hits": [
+    {
+      "domain": "01_rl_reward_hacking_research",
+      "query": "arxiv reinforcement learning verifiable rewards GRPO reward hacking",
+      "url": "https://arxiv.org/html/2503.06639v1",
+      "title": "Reinforcement Learning with Verifiable Rewards:GRPO's Effective Loss, Dynamics, and Success Amplification",
+      "markdown_chars": 84400,
+      "content_sha256": "4be0246cffc40479"
+    },
+    {
+      "domain": "01_rl_reward_hacking_research",
+      "query": "arxiv reinforcement learning verifiable rewards GRPO reward hacking",
+      "url": "https://arxiv.org/abs/2509.15557",
+      "title": "[2509.15557] Reward Hacking Mitigation using Verifiable Composite Rewards",
+      "markdown_chars": 6808,
+      "content_sha256": "c277bda34e39eecc"
+    },
+    {
+      "domain": "01_rl_reward_hacking_research",
+      "query": "arxiv reinforcement learning verifiable rewards GRPO reward hacking",
+      "url": "https://arxiv.org/html/2605.10325v1",
+      "title": "Verifiable Process Rewards for Agentic Reasoning",
+      "markdown_chars": 97137,
+      "content_sha256": "4c961cc8983d0ca3"
+    },
+    {
+      "domain": "02_epa_emergency_water",
+      "query": "EPA emergency disinfection drinking water sodium hypochlorite concentration",
+      "url": "https://www.epa.gov/ground-water-and-drinking-water/emergency-disinfection-drinking-water",
+      "title": "Emergency Disinfection of Drinking Water | US EPA",
+      "markdown_chars": 9781,
+      "content_sha256": "d8f6b4b4e6395a32"
+    },
+    {
+      "domain": "02_epa_emergency_water",
+      "query": "EPA emergency disinfection drinking water sodium hypochlorite concentration",
+      "url": "https://www.epa.gov/sites/default/files/2017-09/documents/emergency_disinfection_of_drinking_water_sept2017.pdf",
+      "title": "Emergency Disinfection of Drinking Water",
+      "markdown_chars": 6390,
+      "content_sha256": "9232343be14f894f"
+    },
+    {
+      "domain": "02_epa_emergency_water",
+      "query": "EPA emergency disinfection drinking water sodium hypochlorite concentration",
+      "url": "https://www.epa.gov/ground-water-and-drinking-water/emergency-disinfection-drinking-water-0",
+      "title": "Emergency Disinfection of Drinking Water",
+      "markdown_chars": 2799,
+      "content_sha256": "bf89cc2453c0ed4d"
+    },
+    {
+      "domain": "03_sae_j1979_obd2_diagnostics",
+      "query": "SAE J1979 Mode 01 OBD-II PID coolant temperature RPM formula",
+      "url": "https://www.scribd.com/document/171180703/OBD-PID",
+      "title": "OBD-II PIDs and Engine RPM Formula | PDF | Vehicles",
+      "markdown_chars": 63465,
+      "content_sha256": "a0df9148d0b5d6dd"
+    },
+    {
+      "domain": "03_sae_j1979_obd2_diagnostics",
+      "query": "SAE J1979 Mode 01 OBD-II PID coolant temperature RPM formula",
+      "url": "https://binarycon.com/tools/obd-ii-mode-pid-calculator/",
+      "title": "OBD-II Mode PID Calculator - Binary Converter",
+      "markdown_chars": 9781,
+      "content_sha256": "217c22da751f22a2"
+    },
+    {
+      "domain": "03_sae_j1979_obd2_diagnostics",
+      "query": "SAE J1979 Mode 01 OBD-II PID coolant temperature RPM formula",
+      "url": "https://en.wikipedia.org/wiki/OBD-II_PIDs",
+      "title": "OBD-II PIDs",
+      "markdown_chars": 67672,
+      "content_sha256": "1a801f6411d76eb9"
+    },
+    {
+      "domain": "04_ada_wcag21_accessibility",
+      "query": "28 CFR Part 35 ADA Title II web accessibility WCAG 2.1 Level AA",
+      "url": "https://www.ecfr.gov/current/title-28/chapter-I/part-35/subpart-H/section-35.200",
+      "title": "eCFR :: 28 CFR 35.200 -- Requirements for web and mobile accessibility.",
+      "markdown_chars": 12929,
+      "content_sha256": "627debcd26e4bab6"
+    }
+  ]
+}
