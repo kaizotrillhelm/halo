@@ -16,13 +16,21 @@ We post-trained `Qwen/Qwen3-4B-Instruct-2507` with Halo using `competition/recip
 
 ## Result
 
-Mean 3-seed pass rate moved from `59.44%` on the base checkpoint to `68.33%` on `https://huggingface.co/KaizoTrillhelm/halo-ft-hf-austere-v1`. Both checkpoints ran on `H200` across the 120 disjoint items of `https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1` at seeds 42, 43, and 44 with `0.00%` unstripped 8-gram overlap.
 
-- `Exact rational field ALU` changed from `62.22%` to `60.00%`
-- `Calibrated epistemic abstention` changed from `43.33%` to `94.45%`
-- `Strict -Werror C99 systems code` changed from `72.22%` to `20.83%`
-- `Merkle-grounded shelf citation` changed from `57.41%` to `100.00%`
-- `General-capability guardrail` changed from `66.67%` to `70.37%`
+Trained with Halo at `https://github.com/whitecircle/halo`.
+
+- Metric is 5-pillar unseen fresh engineering/safety pass rate (3-seed mean) (`%`)
+- Base zero-shot model scored `48.33`%
+- Base two-shot format contract scored `50.83`%
+- Post-trained checkpoint `KaizoTrillhelm/halo-ft-hf-austere-v2` scored `67.5`% across `3` seeds
+- Evaluation logs and training traces are in `competition/eval_results.json` and `competition/logs/h200_train.log`
+
+- `c99_systems` moved from `95.83%` to `100.0%`
+- `epistemic_abstention` moved from `37.5%` to `43.06%`
+- `exact_alu` moved from `23.61%` to `20.83%`
+- `general_guardrail` moved from `68.06%` to `77.78%`
+- `grounded_citation` moved from `16.67%` to `95.83%`
+- `external_anchor (ft-hf)` moved from `92.0%` to `86.0%`
 
 ## How to reproduce
 

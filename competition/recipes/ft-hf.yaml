@@ -1,7 +1,9 @@
-# ft-hf: Qwen/Qwen3-4B-Instruct-2507 Rank-32 LoRA SFT with 12 ModalSandbox-Verified C99 Specs (1x H200)
+# ft-hf: Qwen/Qwen3-4B-Instruct-2507 5-Kernel Industrial/Solo & Two-TU C99 Rank-32 LoRA SFT (1x H200)
+# dataset_sha: b0fc2177ed1a1186e7055d67830940bc8d854d3e
 model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
 dataset:
-  - KaizoTrillhelm/halo-austere-curriculum-qwen-v1
+  - KaizoTrillhelm/halo-qwen-5kernel-8k
+test_size: null
 conversation_field: prompt
 train_on_completions_only: true
 assistant_message_template: "<|im_start|>assistant\n"
@@ -15,29 +17,26 @@ lora_target_modules:
   - k_proj
   - v_proj
   - o_proj
-  - gate_proj
-  - up_proj
-  - down_proj
 packing: false
-max_length: 1536
-per_device_train_batch_size: 4
-per_device_eval_batch_size: 4
+max_length: 2048
+per_device_train_batch_size: 8
+per_device_eval_batch_size: 8
 gradient_accumulation_steps: 4
 gradient_checkpointing: true
 gradient_checkpointing_kwargs:
   use_reentrant: false
-max_steps: 48
-learning_rate: 5.0e-06
+max_steps: 140
+learning_rate: 1.0e-04
 weight_decay: 0.01
 lr_scheduler_type: cosine
-warmup_steps: 8
+warmup_steps: 14
 seed: 42
 eval_strategy: steps
-eval_steps: 24
+eval_steps: 70
 save_strategy: steps
-save_steps: 48
+save_steps: 140
 save_total_limit: 1
 save_only_model: true
-logging_steps: 8
+logging_steps: 10
 report_to: none
-output_dir: /tmp/ft-hf-ckpt
+output_dir: /tmp/ft-hf-v2-ckpt

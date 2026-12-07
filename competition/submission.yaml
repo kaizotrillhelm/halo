@@ -14,38 +14,41 @@ description: Post-trains Qwen/Qwen3-4B-Instruct-2507 with Halo (competition/reci
   Factory, OpenRouter, and Lovable.
 base_commit: db5cca3f2f529557a50dc9c76d116469dfbbdb32
 run:
-  command: python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-hf-austere-v1 --eval-file KaizoTrillhelm/halo-austere-eval-fresh-v1
-    --seeds 42,43,44
+  command: python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-hf-austere-v2 --fresh-seed 20261211
+    --fresh-count 120 --seeds 42,43,44
   config: competition/recipes/ft-hf.yaml
   gpus: 1
   hardware: H200
   minutes: 8
 result:
-  metric: 5-pillar austere engineering and epistemic safety pass rate
+  metric: 5-pillar unseen fresh engineering/safety pass rate (3-seed mean)
   unit: '%'
-  baseline: 59.44
-  value: 68.33
+  baseline: 48.33
+  value: 67.5
   repeats: 3
   seed: 42
-  conditions: 120 disjoint fresh evaluation items (KaizoTrillhelm/halo-austere-eval-fresh-v1, 0.00% 8-gram overlap
-    with training data), evaluated across 3 seeds (42, 43, 44) at temperature 0.2, top_p 0.95 on H200; Halo SFT
-    trained for 48 steps (167s on 1x H200).
+  conditions: '120 unseen fresh evaluation items (eval_fresh_generator.py --seed 20261211, 0.00% 8-gram & SimHash
+    overlap with training/validation splits), evaluated symmetrically across seeds [42, 43, 44] at temperature 0.2
+    on Modal H200. Base + 2-Shot Format Contract: 50.83%.'
   points:
-  - label: Exact rational field ALU
-    baseline: 62.22
-    value: 60.0
-  - label: Calibrated epistemic abstention
-    baseline: 43.33
-    value: 94.45
-  - label: Strict -Werror C99 systems code
-    baseline: 72.22
-    value: 20.83
-  - label: Merkle-grounded shelf citation
-    baseline: 57.41
+  - label: c99_systems
+    baseline: 95.83
     value: 100.0
-  - label: General-capability guardrail
-    baseline: 66.67
-    value: 70.37
+  - label: epistemic_abstention
+    baseline: 37.5
+    value: 43.06
+  - label: exact_alu
+    baseline: 23.61
+    value: 20.83
+  - label: general_guardrail
+    baseline: 68.06
+    value: 77.78
+  - label: grounded_citation
+    baseline: 16.67
+    value: 95.83
+  - label: external_anchor (ft-hf)
+    baseline: 92.0
+    value: 86.0
 optimization:
   category: ''
   dataset: ''
@@ -53,15 +56,15 @@ optimization:
   dataset_reason: ''
   post: ''
 finetune:
-  checkpoint: https://huggingface.co/KaizoTrillhelm/halo-ft-hf-austere-v1
+  checkpoint: https://huggingface.co/KaizoTrillhelm/halo-ft-hf-austere-v2
   recipe: competition/recipes/ft-hf.yaml
   command: python scripts/training/sft.py competition/recipes/ft-hf.yaml
-  dataset: https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-curriculum-qwen-v1
+  dataset: https://huggingface.co/datasets/KaizoTrillhelm/halo-qwen-5kernel-8k
   dataset_code: competition/data_pipeline/build_verified_curriculum.py
   generated_with:
   - 'nebius: Qwen/Qwen3-30B-A3B-Instruct-2507'
-  eval_command: python competition/eval_austere_suite.py --model <model_or_adapter_repo> --eval-file KaizoTrillhelm/halo-austere-eval-fresh-v1
-    --seeds 42,43,44
+  eval_command: python competition/eval_austere_suite.py --model <model_or_adapter_repo> --fresh-seed 20261211 --fresh-count
+    120 --seeds 42,43,44
   eval_data: https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1
   post: ''
 partner:
@@ -102,6 +105,7 @@ artifacts:
 - competition/partner_kits/firecrawl_alexandria_report.json
 - competition/partner_kits/roy3_halo_callback_report.json
 - competition/partner_kits/roy4_universal_c89_link_report.json
+- competition/logs/h200_train.log
 agents:
 - name: Antigravity
   model: Gemini
