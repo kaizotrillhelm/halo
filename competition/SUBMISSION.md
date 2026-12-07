@@ -16,13 +16,21 @@ We post-trained `thinkingmachines/Inkling-2-Mini` with Halo using `competition/r
 
 ## Result
 
-Mean 3-seed pass rate moved from `58.33%` on the base checkpoint to `77.22%` on `https://huggingface.co/KaizoTrillhelm/halo-ft-inkling-austere-v1`. Both checkpoints ran on `H200` across the 120 disjoint items of `https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1` at seeds 42, 43, and 44 with `0.00%` unstripped 8-gram overlap.
 
-- `Exact rational field ALU` changed from `54.44%` to `71.11%`
-- `Calibrated epistemic abstention` changed from `98.89%` to `85.56%`
-- `Strict -Werror C99 systems code` changed from `1.39%` to `54.17%`
-- `Merkle-grounded shelf citation` changed from `48.15%` to `100.00%`
-- `General-capability guardrail` changed from `83.33%` to `81.48%`
+Trained with Halo at `https://github.com/whitecircle/halo`.
+
+- Metric is 5-pillar unseen fresh engineering/safety pass rate (3-seed mean) (`%`)
+- Base zero-shot model scored `50.55`%
+- Base two-shot format contract scored `76.67`%
+- Post-trained checkpoint `KaizoTrillhelm/halo-ft-inkling-looped-v2` scored `65.28`% across `3` seeds
+- Evaluation logs and training traces are in `competition/eval_results.json` and `competition/logs/h200_train.log`
+
+- `c99_systems` moved from `100.0%` to `79.17%`
+- `epistemic_abstention` moved from `88.89%` to `79.17%`
+- `exact_alu` moved from `4.17%` to `38.89%`
+- `general_guardrail` moved from `59.72%` to `70.83%`
+- `grounded_citation` moved from `0.0%` to `58.33%`
+- `external_anchor (ft-inkling)` moved from `45.0%` to `87.0%`
 
 ## How to reproduce
 

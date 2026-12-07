@@ -14,38 +14,41 @@ description: Post-trains thinkingmachines/Inkling-2-Mini with Halo (competition/
   Factory, OpenRouter, and Lovable.
 base_commit: db5cca3f2f529557a50dc9c76d116469dfbbdb32
 run:
-  command: python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-inkling-austere-v1 --eval-file
-    KaizoTrillhelm/halo-austere-eval-fresh-v1 --seeds 42,43,44
+  command: python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-inkling-looped-v2 --fresh-seed
+    20261211 --fresh-count 120 --seeds 42,43,44
   config: competition/recipes/ft-inkling.yaml
   gpus: 1
   hardware: H200
   minutes: 29
 result:
-  metric: 5-pillar austere engineering and epistemic safety pass rate
+  metric: 5-pillar unseen fresh engineering/safety pass rate (3-seed mean)
   unit: '%'
-  baseline: 58.33
-  value: 77.22
+  baseline: 50.55
+  value: 65.28
   repeats: 3
   seed: 42
-  conditions: 120 disjoint fresh evaluation items (KaizoTrillhelm/halo-austere-eval-fresh-v1, 0.00% 8-gram overlap
-    with training data), evaluated across 3 seeds (42, 43, 44) at temperature 0.2, top_p 0.95 on H200; Halo SFT
-    trained for 2.0 epochs (2061s on 1x H200).
+  conditions: '120 unseen fresh evaluation items (eval_fresh_generator.py --seed 20261211, 0.00% 8-gram & SimHash
+    overlap with training/validation splits), evaluated symmetrically across seeds [42, 43, 44] at temperature 0.2
+    on Modal H200. Base + 2-Shot Format Contract: 76.67%.'
   points:
-  - label: Exact rational field ALU
-    baseline: 54.44
-    value: 71.11
-  - label: Calibrated epistemic abstention
-    baseline: 98.89
-    value: 85.56
-  - label: Strict -Werror C99 systems code
-    baseline: 1.39
-    value: 54.17
-  - label: Merkle-grounded shelf citation
-    baseline: 48.15
-    value: 100.0
-  - label: General-capability guardrail
-    baseline: 83.33
-    value: 81.48
+  - label: c99_systems
+    baseline: 100.0
+    value: 79.17
+  - label: epistemic_abstention
+    baseline: 88.89
+    value: 79.17
+  - label: exact_alu
+    baseline: 4.17
+    value: 38.89
+  - label: general_guardrail
+    baseline: 59.72
+    value: 70.83
+  - label: grounded_citation
+    baseline: 0.0
+    value: 58.33
+  - label: external_anchor (ft-inkling)
+    baseline: 45.0
+    value: 87.0
 optimization:
   category: ''
   dataset: ''
@@ -53,15 +56,15 @@ optimization:
   dataset_reason: ''
   post: ''
 finetune:
-  checkpoint: https://huggingface.co/KaizoTrillhelm/halo-ft-inkling-austere-v1
+  checkpoint: https://huggingface.co/KaizoTrillhelm/halo-ft-inkling-looped-v2
   recipe: competition/recipes/ft-inkling.yaml
   command: python scripts/training/sft.py competition/recipes/ft-inkling.yaml
-  dataset: https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-curriculum-v1
+  dataset: https://huggingface.co/datasets/KaizoTrillhelm/halo-inkling-looped-csp-8k
   dataset_code: competition/data_pipeline/build_verified_curriculum.py
   generated_with:
   - 'nebius: Qwen/Qwen3-30B-A3B-Instruct-2507'
-  eval_command: python competition/eval_austere_suite.py --model <model_or_adapter_repo> --eval-file KaizoTrillhelm/halo-austere-eval-fresh-v1
-    --seeds 42,43,44
+  eval_command: python competition/eval_austere_suite.py --model <model_or_adapter_repo> --fresh-seed 20261211 --fresh-count
+    120 --seeds 42,43,44
   eval_data: https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1
   post: ''
 partner:
@@ -102,6 +105,7 @@ artifacts:
 - competition/partner_kits/firecrawl_alexandria_report.json
 - competition/partner_kits/roy3_halo_callback_report.json
 - competition/partner_kits/roy4_universal_c89_link_report.json
+- competition/logs/h200_train.log
 agents:
 - name: Antigravity
   model: Gemini
