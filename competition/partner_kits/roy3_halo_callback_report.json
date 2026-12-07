@@ -128,6 +128,6 @@
     "t0_phone_peak_rss_mb": 72.28,
     "fits_under_128mb_phone_cap": true,
     "full_roy3_crystal_t0_to_t3_mb": 245.4,
-    "n3ds_l2_micro_pack_bytes": 663712
+    "armv6k_l2_micro_pack_bytes": 663712
   }
 }
