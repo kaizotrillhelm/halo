@@ -1,0 +1,115 @@
+{
+  "schema": "halo_bare_metal_c89_and_link_proof_v1",
+  "license": "Apache-2.0",
+  "ok": true,
+  "compiler_gate": "gcc -std=c89 -pedantic -Wall -Wextra -Werror -Os",
+  "cloud_gpu_spend_usd": 0.0,
+  "freestanding_c89_stack": {
+    "total_rom_text_bytes": 5517,
+    "total_static_bss_bytes": 0,
+    "tier_nano_context_sram_bytes": 24,
+    "core_inference_rom_bytes": 1011,
+    "tlp01_fountain_router_rom_bytes": 1537,
+    "zlp01_zero_leak_profiler_rom_bytes": 1605,
+    "four_phy_modems_rom_bytes": 1364,
+    "zero_floating_point": true,
+    "zero_hardware_div_mod": true,
+    "zero_heap_allocation": true,
+    "primitives": [
+      "ADD",
+      "SUB",
+      "XOR",
+      "SHIFT",
+      "BYTE_LUT"
+    ],
+    "non_c_transpiler_targets_verified": [
+      "Java_1_1_CLDC_1_0_Integer",
+      "IEC_61131_3_Structured_Text"
+    ]
+  },
+  "zlp01_zero_raw_data_schema_profiler": {
+    "descriptor_wire_bytes": 64,
+    "tlp01_frames_required": 2,
+    "modalities_classified_locally": [
+      "TABULAR_DELIMITED",
+      "STRUCTURED_JSON_XML",
+      "SYSTEMS_CODE_C_ASM",
+      "PROSE_CLAUSE_CORPUS",
+      "BINARY_ELF_CONTAINER",
+      "BUS_TELEMETRY_OBD",
+      "SIGNAL_VIBRATION_PCM"
+    ],
+    "outbound_5byte_raw_substring_firewall_verified": true,
+    "raw_records_transmitted_to_cloud": 0
+  },
+  "progressive_ucart_byte_prefixes": [
+    {
+      "tier": "Tier-Nano",
+      "prefix_bytes": 512,
+      "min_sram_bytes": 24,
+      "target_isa_class": "8-bit/16-bit MCU XIP"
+    },
+    {
+      "tier": "Tier-0",
+      "prefix_bytes": 65536,
+      "min_sram_bytes": 1152,
+      "target_isa_class": "8/16-bit Banked ROM & Palmtop"
+    },
+    {
+      "tier": "Tier-1",
+      "prefix_bytes": 663712,
+      "min_sram_bytes": 65536,
+      "target_isa_class": "32-bit RISC SWAR32 & VFPv2"
+    },
+    {
+      "tier": "Tier-2",
+      "prefix_bytes": 12582912,
+      "min_sram_bytes": 4194304,
+      "target_isa_class": "Quad-Core ARMv8 NEON (0 NPU)"
+    },
+    {
+      "tier": "Tier-3",
+      "prefix_bytes": 45902080,
+      "min_sram_bytes": 75792384,
+      "target_isa_class": "x86 SSE2/SSSE3 T_0 Drafter (<128 MB RSS)"
+    },
+    {
+      "tier": "Tier-4",
+      "prefix_bytes": 257320550,
+      "min_sram_bytes": 268435456,
+      "target_isa_class": "48-Visit Full Ternary Crystal & WASM SIMD128"
+    }
+  ],
+  "tlp01_airgap_multi_transducer_mesh": {
+    "wire_frame_bytes": 32,
+    "checksum": "bit_serial_CRC16_CCITT_0x1021",
+    "rateless_gf2_fountain_288b_ota": {
+      "source_blocks_k": 16,
+      "simulated_dropped_packets": 11,
+      "received_droplets_to_full_rank": 23,
+      "acks_required": 0,
+      "bit_exact_recovery": true
+    },
+    "verified_5_hop_cross_medium_chain": [
+      "8bit_MCU_PWM_Coil_AFSK_1kHz_2kHz_Noisy",
+      "Differential_Optical_Manchester_DC_Immune",
+      "ITU_T_Q23_16Tone_DTMF_64Symbol",
+      "RFC1055_SLIP_Serial_UART",
+      "Local_Edge_Crystal_2Byte_PhaseKey_Calibration"
+    ],
+    "automotive_sae_j1979_readonly_write_block_verified": true,
+    "epistemic_handoff_transition": "ABSTAIN_ESCALATE (margin=0) -> WARN_DRIFT (margin=114) after 2-byte Phase-Key"
+  },
+  "two_room_vector_isa_aot_lifter": {
+    "encrypted_drm_header_rejected": true,
+    "static_instructions_lifted": 116,
+    "dynamic_vector_ops_verified": 3725,
+    "armv6k_vfpv2_len4_short_vector_speedup_vs_scalar_x": 4.0,
+    "armv6k_vfpv2_len4_fp32_ulp_diff": 0,
+    "fp24_s1e7m16_vertex_shader_max_clip_err": 3.39e-05,
+    "fp24_400x240_viewport_max_pixel_drift": 0.00113,
+    "offline_morton_z_order_clut_texels_exact": "4096/4096 (0 mismatches)",
+    "aot_60fps_pipelined_frame_ms": 6.88,
+    "speedup_vs_runtime_jit_x": 5.86
+  }
+}

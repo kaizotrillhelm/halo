@@ -103,6 +103,7 @@ artifacts:
 - competition/partner_kits/openrouter_audit_report.json
 - competition/partner_kits/firecrawl_alexandria_report.json
 - competition/partner_kits/roy3_halo_callback_report.json
+- competition/partner_kits/roy4_universal_c89_link_report.json
 agents:
 - name: Antigravity
   model: Gemini
