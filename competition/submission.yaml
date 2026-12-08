@@ -7,6 +7,7 @@ partner_tracks:
 - openrouter
 - firecrawl
 - lovable
+- white-circle
 title: 'Muse-Walker-30B: Execution-verified austere field-engineering and epistemic-abstention rank-32 LoRA SFT'
 description: Post-trains meta-models/Muse-Glimmer-30B with Halo (competition/recipes/ft-meta.yaml) on compiler-
   and arithmetic-verified ALU, strict -Werror C99, SHA-256-cited Firecrawl technical shelves, and missing-parameter
@@ -60,8 +61,8 @@ finetune:
   dataset_code: competition/data_pipeline/build_verified_curriculum.py
   generated_with:
   - 'nebius: Qwen/Qwen3-30B-A3B-Instruct-2507'
-  eval_command: python competition/eval_austere_suite.py --model <model_or_adapter_repo> --eval-file KaizoTrillhelm/halo-austere-eval-fresh-v1
-    --seeds 42,43,44
+  eval_command: python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-meta-austere-v1 --eval-file
+    KaizoTrillhelm/halo-austere-eval-fresh-v1 --seeds 42,43,44
   eval_data: https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1
   post: ''
 partner:
