@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Zero-install numpy analytical Z-buffer, multi-frame motion, flat-pack & Step-6 verifier."""
+
 from __future__ import annotations
 
 import argparse
 import json
 import math
+import sys
 from typing import Any
 
 import numpy as np
@@ -214,16 +216,28 @@ def _selftest() -> int:
         "camera_9_16": (0.0, 2.2, 6.2),
         "look_at": (0.0, 1.0, 0.0),
         "primitives": [
-            {"pos": [-0.6, 1.2, 0.0], "pivot": [0.0, 1.2, 0.0], "radius": 0.45, "color": [80, 180, 250], "anim": "pendulum"},
-            {"pos": [0.6, 0.6, 0.0], "pivot": [0.0, 0.6, 0.0], "radius": 0.40, "color": [240, 160, 90], "anim": "orbit"},
+            {
+                "pos": [-0.6, 1.2, 0.0],
+                "pivot": [0.0, 1.2, 0.0],
+                "radius": 0.45,
+                "color": [80, 180, 250],
+                "anim": "pendulum",
+            },
+            {
+                "pos": [0.6, 0.6, 0.0],
+                "pivot": [0.0, 0.6, 0.0],
+                "radius": 0.40,
+                "color": [240, 160, 90],
+                "anim": "orbit",
+            },
         ],
     }
     res_good = verify_scene_zbuffer_and_motion(good_scene)
     assert res_good["ok"] is True and res_good["motion_delta"] > 0.25
 
-    frozen_outside = dict(good_scene, camera_16_9=(0.0, 1.8, 12.0), primitives=[
-        {"pos": [0.0, 1.0, 0.0], "radius": 0.45, "anim": "none"}
-    ])
+    frozen_outside = dict(
+        good_scene, camera_16_9=(0.0, 1.8, 12.0), primitives=[{"pos": [0.0, 1.0, 0.0], "radius": 0.45, "anim": "none"}]
+    )
     res_bad = verify_scene_zbuffer_and_motion(frozen_outside)
     assert res_bad["ok"] is False and "camera_16:9_outside_room_bounds" in res_bad["issues"]
 
@@ -242,7 +256,7 @@ def _selftest() -> int:
         [{"passed": True, "output_tokens": 210, "latency_ms": 1350.0}],
     )
     assert eff["step6_valid"] is True and eff["token_compression_x"] > 6.0
-    print(json.dumps({"selftest": "PASS", "zbuffer": res_good, "step6": eff}))
+    sys.stdout.write(json.dumps({"selftest": "PASS", "zbuffer": res_good, "step6": eff}) + "\n")
     return 0
 
 

@@ -3,6 +3,7 @@
 model_name_or_path: openai/gpt-oss-20b
 model_revision: 6cee5e81ee83917806bbde320786a8fb61efebee
 reset_sinks: false
+attn_implementation: eager
 moe_balancing: aux_loss
 model_init_kwargs:
   output_router_logits: true
