@@ -18,8 +18,8 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_EVAL = ROOT / "03_platform_and_data_tracks/nebius_openrouter_curriculum/dataset_v1/eval_fresh_120.jsonl"
-DEFAULT_OUT = ROOT / "03_platform_and_data_tracks/nebius_openrouter_curriculum/nebius_audit_report.json"
+DEFAULT_EVAL = Path("/tmp/eval_fresh_120.jsonl")
+DEFAULT_OUT = Path("/tmp/nebius_audit_report.json")
 API_BASE = "https://api.studio.nebius.com/v1"
 VERDICT_TOKEN_RE = re.compile(r"\b(VALID|INVALID)\b", re.IGNORECASE)
 
@@ -73,7 +73,9 @@ def main() -> None:
     args = ap.parse_args()
 
     t0 = time.monotonic()
-    api_key = os.environ["NEBIUS_API_KEY"].strip().strip('"').strip("'")
+    api_key = os.environ.get("NEBIUS_API_KEY", "").strip().strip('"').strip("'")
+    if not api_key:
+        raise SystemExit("NEBIUS_API_KEY environment variable is required")
 
     eval_rows = [json.loads(line) for line in args.eval_jsonl.read_text(encoding="utf-8").splitlines() if line.strip()]
     teachers = ("Qwen/Qwen3-30B-A3B-Instruct-2507", "openai/gpt-oss-120b")
