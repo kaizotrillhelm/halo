@@ -6,7 +6,7 @@
 
 - Track ID is `ft-mistral`
 - Model ID is `mistralai/Ministral-3-8B-Instruct-2512-BF16`
-- Partner tracks are `modal, baseten, nebius, openrouter, firecrawl, lovable`
+- Partner tracks are `modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle`
 - Team lead: @kaizotrillhelm
 - Public fork branch is `ft-mistral`
 
@@ -43,6 +43,7 @@ Evaluation runs on 1 `H200` GPU inside `public.ecr.aws/whitecircle/halo:hopper-1
 | OpenRouter | Zero-retention (`data_collection: deny`) cross-family binary rubric validation |
 | Firecrawl | Grounded technical specification shelves (10 cached docs, 176 SHA-256 chunks) |
 | Lovable | Interactive 3-mode verification and showcase studio mirrored to HuggingFace Spaces |
+| White Circle | Scored multi-turn agent trajectories and anti-reward-hacking policies |
 | HuggingFace | Public model checkpoints, two-split datasets, and static showcase hosting |
 
 ## What it builds on

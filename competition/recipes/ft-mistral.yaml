@@ -1,12 +1,9 @@
-# ft-mistral: mistralai/Ministral-3-8B-Instruct-2512-BF16 Multimodal Industrial & OBD-II/PLC VLM LoRA SFT (1x H200)
-# dataset_sha: 53de66138b26c14c8c3130a7612354a23d52429f
+# ft-mistral: mistralai/Ministral-3-8B-Instruct-2512-BF16 Austere Field-Engineering & Epistemic Safety LoRA SFT (1x H200)
 model_name_or_path: mistralai/Ministral-3-8B-Instruct-2512-BF16
 use_liger_kernel: false
 dataset:
-  - KaizoTrillhelm/halo-mistral-vlm-industrial
-test_size: null
+  - KaizoTrillhelm/halo-austere-curriculum-v1
 conversation_field: prompt
-images_field: images
 train_on_completions_only: true
 assistant_message_template: "[/INST]"
 use_peft: true
@@ -15,25 +12,22 @@ lora_alpha: 64
 lora_dropout: 0.0
 lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
 packing: false
-max_length: 2048
+max_length: 1536
 per_device_train_batch_size: 4
 per_device_eval_batch_size: 4
 gradient_accumulation_steps: 4
-gradient_checkpointing: true
 gradient_checkpointing_kwargs:
   use_reentrant: false
-max_steps: 90
-learning_rate: 3.0e-05
-weight_decay: 0.01
+num_train_epochs: 2.0
+learning_rate: 1.2e-04
 lr_scheduler_type: cosine
-warmup_steps: 10
+warmup_steps: 20
 seed: 42
 eval_strategy: steps
-eval_steps: 45
-save_strategy: steps
-save_steps: 90
+eval_steps: 60
+save_strategy: epoch
 save_total_limit: 1
 save_only_model: true
 logging_steps: 10
 report_to: none
-output_dir: /tmp/ft-mistral-v2-ckpt
+output_dir: /tmp/ft-mistral-ckpt
