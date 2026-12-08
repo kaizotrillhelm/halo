@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import functools
 import io
 import json
 import math
@@ -400,25 +401,35 @@ def inject_canary_into_test_main(test_main: str, canary: str) -> str:
     return header + patched
 
 
+@functools.lru_cache(maxsize=1)
 def _choose_scratch_base() -> str | None:
     shm = Path("/dev/shm")
     if shm.is_dir() and os.access(shm, os.W_OK | os.X_OK):
+        probe_path: str | None = None
         try:
-            mounts = Path("/proc/mounts").read_text(encoding="utf-8", errors="ignore")
-            for ln in mounts.splitlines():
-                parts = ln.split()
-                if len(parts) >= 4 and parts[1] == "/dev/shm" and "noexec" in parts[3].split(","):
-                    return None
-            free_bytes = shutil.disk_usage(shm).free
-            if free_bytes >= 256 * 1024 * 1024:
-                with tempfile.NamedTemporaryFile(dir=shm, prefix=".exec_probe_", delete=True) as tf:
-                    tf.write(b"#!/bin/sh\nexit 0\n")
-                    tf.flush()
-                    os.chmod(tf.name, 0o700)
-                    subprocess.run([tf.name], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            st_noexec = getattr(os, "ST_NOEXEC", 8)
+            if hasattr(os, "statvfs") and (os.statvfs(shm).f_flag & st_noexec):
+                return None
+            if Path("/proc/mounts").is_file():
+                mounts = Path("/proc/mounts").read_text(encoding="utf-8", errors="ignore")
+                for ln in mounts.splitlines():
+                    parts = ln.split()
+                    if len(parts) >= 4 and parts[1] == "/dev/shm" and "noexec" in parts[3].split(","):
+                        return None
+            if shutil.disk_usage(shm).free >= 256 * 1024 * 1024:
+                fd, probe_path = tempfile.mkstemp(dir=shm, prefix=".exec_probe_")
+                try:
+                    os.write(fd, b"#!/bin/sh\nexit 0\n")
+                finally:
+                    os.close(fd)
+                os.chmod(probe_path, 0o700)
+                subprocess.run([probe_path], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return str(shm)
         except (OSError, subprocess.SubprocessError):
             return None
+        finally:
+            if probe_path is not None:
+                Path(probe_path).unlink(missing_ok=True)
     return None
 
 
@@ -1467,16 +1478,31 @@ def load_external_anchor_items(track: str, max_items: int | None = None) -> list
     return out
 
 
+def _normalize_peft_base_path(raw_base: str | None) -> str | None:
+    if not raw_base:
+        return None
+    cand = str(raw_base).strip()
+    if not cand:
+        return None
+    if not Path(cand).exists() and "models--" in cand:
+        m = re.search(r"models--([^/]+?)--([^/]+?)(?:/|$)", cand)
+        if m:
+            return f"{m.group(1)}/{m.group(2)}"
+    return cand
+
+
 def _detect_peft_base(model_or_adapter: str) -> str | None:
     from huggingface_hub import hf_hub_download  # noqa: PLC0415
 
     p = Path(model_or_adapter)
     if p.is_dir() and (p / "adapter_config.json").is_file() and not (p / "config.json").is_file():
-        return json.loads((p / "adapter_config.json").read_text(encoding="utf-8")).get("base_model_name_or_path")
+        raw = json.loads((p / "adapter_config.json").read_text(encoding="utf-8")).get("base_model_name_or_path")
+        return _normalize_peft_base_path(raw)
     if not p.exists():
         try:
             acfg = hf_hub_download(repo_id=model_or_adapter, filename="adapter_config.json")
-            return json.loads(Path(acfg).read_text(encoding="utf-8")).get("base_model_name_or_path")
+            raw = json.loads(Path(acfg).read_text(encoding="utf-8")).get("base_model_name_or_path")
+            return _normalize_peft_base_path(raw)
         except Exception:
             return None
     return None
@@ -1714,7 +1740,7 @@ def evaluate_seed(
     items: list[dict],
     seed: int,
     inkling_flag: bool = False,
-    reasoning_effort: float = 0.2,
+    reasoning_effort: float = 0.0,
     batch_size: int = 24,
     max_new_tokens: int | None = None,
     temperature: float = 0.2,
@@ -1760,7 +1786,7 @@ def evaluate_seed(
                     if it.get("tools"):
                         tpl_kwargs["tools"] = it["tools"]
                     if inkling_flag:
-                        tpl_kwargs["reasoning_effort"] = 0.0
+                        tpl_kwargs["reasoning_effort"] = reasoning_effort
                     try:
                         txt = tokenizer.apply_chat_template(msgs, **tpl_kwargs)
                     except Exception:
@@ -1863,7 +1889,7 @@ def main() -> None:
     parser.add_argument("--anchor-limit", type=int, default=None, help="Optional item cap when --anchor-track is set")
     parser.add_argument("--seeds", default="42,43,44", help="Comma-separated evaluation seeds")
     parser.add_argument(
-        "--reasoning-effort", type=float, default=0.2, help="Inkling-only reasoning effort float [0.0..0.99]"
+        "--reasoning-effort", type=float, default=0.0, help="Inkling-only reasoning effort float [0.0..0.99]"
     )
     parser.add_argument("--batch-size", type=int, default=24)
     parser.add_argument(
