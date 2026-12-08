@@ -7,6 +7,7 @@ partner_tracks:
 - openrouter
 - firecrawl
 - lovable
+- white-circle
 title: 'BlackRoseMetatron-3.5: Execution-verified austere field-engineering and epistemic-abstention EP=2 rank-32
   LoRA SFT'
 description: Post-trains nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 with Halo (competition/recipes/ft-nemotron.yaml)
@@ -61,8 +62,8 @@ finetune:
   dataset_code: competition/data_pipeline/build_verified_curriculum.py
   generated_with:
   - 'nebius: Qwen/Qwen3-30B-A3B-Instruct-2507'
-  eval_command: python competition/eval_austere_suite.py --model <model_or_adapter_repo> --fresh-seed 20261211 --fresh-count
-    120 --seeds 42,43,44
+  eval_command: python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-nemotron-longctx-v2 --fresh-seed
+    20261211 --fresh-count 120 --seeds 42,43,44
   eval_data: https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1
   post: ''
 partner:
