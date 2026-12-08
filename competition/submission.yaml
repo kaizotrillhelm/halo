@@ -62,8 +62,8 @@ finetune:
   dataset_code: competition/data_pipeline/build_verified_curriculum.py
   generated_with:
   - 'nebius: Qwen/Qwen3-30B-A3B-Instruct-2507'
-  eval_command: python competition/eval_austere_suite.py --model <model_or_adapter_repo> --eval-file KaizoTrillhelm/halo-austere-eval-fresh-v1
-    --seeds 42,43,44
+  eval_command: python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-gemma-austere-v1 --eval-file
+    KaizoTrillhelm/halo-austere-eval-fresh-v1 --seeds 42,43,44
   eval_data: https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1
   post: ''
 partner:
