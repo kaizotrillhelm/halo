@@ -1,5 +1,4 @@
-# ft-meta: meta-models/Muse-Glimmer-30B Multimodal Spatial Z-Buffer CSG & Corridor Clearance VLM LoRA SFT (1x H200)
-# dataset_sha: 26a9f3b4e7946d09fc9f7ed2072cabd24e388fb2
+# ft-meta: meta-models/Muse-Glimmer-30B Austere Field-Engineering & Epistemic Safety LoRA SFT (1x H200)
 model_name_or_path: meta-models/Muse-Glimmer-30B
 model_revision: 1297fd7dfeac4598948a5d15886968435c81c2b7
 use_liger_kernel: false
@@ -8,35 +7,30 @@ force_chat_template: true
 train_on_completions_only: true
 assistant_message_template: "<|start|>assistant"
 dataset:
-  - KaizoTrillhelm/halo-muse-vlm-spatial-csg
-test_size: null
+  - KaizoTrillhelm/halo-austere-curriculum-v1
 conversation_field: prompt
-images_field: images
 use_peft: true
 lora_r: 32
 lora_alpha: 64
 lora_dropout: 0.0
 lora_target_modules: '.*language_model\.layers\.\d+\.(self_attn\.(original_attention\.)?(q_proj|k_proj|v_proj|o_proj)|mlp\.(gate_proj|up_proj|down_proj))'
 packing: false
-max_length: 2048
+max_length: 1536
 per_device_train_batch_size: 2
 per_device_eval_batch_size: 2
 gradient_accumulation_steps: 8
-gradient_checkpointing: true
 gradient_checkpointing_kwargs:
   use_reentrant: false
-max_steps: 90
-learning_rate: 3.0e-05
-weight_decay: 0.01
+num_train_epochs: 2.0
+learning_rate: 1.2e-04
 lr_scheduler_type: cosine
-warmup_steps: 10
+warmup_steps: 20
 seed: 42
 eval_strategy: steps
-eval_steps: 45
-save_strategy: steps
-save_steps: 90
+eval_steps: 60
+save_strategy: epoch
 save_total_limit: 1
 save_only_model: true
 logging_steps: 10
 report_to: none
-output_dir: /tmp/ft-meta-v2-ckpt
+output_dir: /tmp/ft-meta-ckpt

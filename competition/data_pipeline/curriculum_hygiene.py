@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Hamilton quota apportionment, truncated-fence/tool/CoT audit, and SimHash + 8-gram contamination gate."""
+
 from __future__ import annotations
 
 import argparse
-from collections.abc import Sequence
 import hashlib
 import json
 import math
 import re
+import sys
+from collections.abc import Sequence
 from typing import Any
 
 WORD_RE = re.compile(r"[a-z0-9_]+")
@@ -100,9 +102,12 @@ def audit_training_row_hygiene(
         elif args is not None and not isinstance(args, dict):
             issues.append("invalid_tool_call_json_payload")
 
-    if is_step4_general_anchor and not user_requested_answer_tag:
-        if "<answer>" in (target_text or "") or "</answer>" in (target_text or ""):
-            issues.append("step4_anchor_contaminated_with_answer_wrapper")
+    if (
+        is_step4_general_anchor
+        and not user_requested_answer_tag
+        and ("<answer>" in (target_text or "") or "</answer>" in (target_text or ""))
+    ):
+        issues.append("step4_anchor_contaminated_with_answer_wrapper")
     return issues
 
 
@@ -244,7 +249,14 @@ def audit_split_contamination(
 
 def _selftest() -> int:
     q = hamilton_quota_counts(
-        {"step4_general": 0.35, "k1_alu": 0.15, "k2_abstain": 0.12, "k3_csg_c99": 0.16, "k4_cite": 0.11, "k5_gate": 0.11},
+        {
+            "step4_general": 0.35,
+            "k1_alu": 0.15,
+            "k2_abstain": 0.12,
+            "k3_csg_c99": 0.16,
+            "k4_cite": 0.11,
+            "k5_gate": 0.11,
+        },
         8000,
     )
     assert sum(q.values()) == 8000 and q["step4_general"] == 2800
@@ -283,24 +295,80 @@ def _selftest() -> int:
     # Dict rows with corpus-constant system prompt pass, while a leaked per-row system/developer passage fails!
     const_sys = "You are a precision systems assistant following deterministic formatting rules always."
     left_dict = [
-        {"id": "t1", "conversation": [{"role": "system", "content": const_sys}, {"role": "user", "content": "Calculate shunt drop across 25 mOhm resistor at 8 amperes."}]},
-        {"id": "t2", "conversation": [{"role": "system", "content": const_sys}, {"role": "user", "content": "Derive optical fiber attenuation across 42 kilometer span."}]},
-        {"id": "t3", "conversation": [{"role": "system", "content": const_sys}, {"role": "user", "content": "Evaluate Horner quadratic integer polynomial at negative seven."}]},
+        {
+            "id": "t1",
+            "conversation": [
+                {"role": "system", "content": const_sys},
+                {"role": "user", "content": "Calculate shunt drop across 25 mOhm resistor at 8 amperes."},
+            ],
+        },
+        {
+            "id": "t2",
+            "conversation": [
+                {"role": "system", "content": const_sys},
+                {"role": "user", "content": "Derive optical fiber attenuation across 42 kilometer span."},
+            ],
+        },
+        {
+            "id": "t3",
+            "conversation": [
+                {"role": "system", "content": const_sys},
+                {"role": "user", "content": "Evaluate Horner quadratic integer polynomial at negative seven."},
+            ],
+        },
     ]
     right_dict = [
-        {"id": "e1", "conversation": [{"role": "system", "content": const_sys}, {"role": "user", "content": "Verify hydrostatic rectangular gate force inside saline brine tank."}]},
-        {"id": "e2", "conversation": [{"role": "system", "content": const_sys}, {"role": "user", "content": "Check POSIX symbolic errno macro for cross-device rename failure."}]},
-        {"id": "e3", "conversation": [{"role": "system", "content": const_sys}, {"role": "user", "content": "Synthesize cyclic redundancy lookup table without dynamic allocation."}]},
+        {
+            "id": "e1",
+            "conversation": [
+                {"role": "system", "content": const_sys},
+                {"role": "user", "content": "Verify hydrostatic rectangular gate force inside saline brine tank."},
+            ],
+        },
+        {
+            "id": "e2",
+            "conversation": [
+                {"role": "system", "content": const_sys},
+                {"role": "user", "content": "Check POSIX symbolic errno macro for cross-device rename failure."},
+            ],
+        },
+        {
+            "id": "e3",
+            "conversation": [
+                {"role": "system", "content": const_sys},
+                {"role": "user", "content": "Synthesize cyclic redundancy lookup table without dynamic allocation."},
+            ],
+        },
     ]
     assert audit_split_contamination(left_dict, right_dict)["ok"] is True
 
-    leaked_passage = "Normative Clause [USCG-991]: masthead navigation light horizontal arc sector equals 225 degrees exactly."
+    leaked_passage = (
+        "Normative Clause [USCG-991]: masthead navigation light horizontal arc sector equals 225 degrees exactly."
+    )
     leak_audit = audit_split_contamination(
-        [*left_dict, {"id": "t4", "conversation": [{"role": "system", "content": leaked_passage}, {"role": "user", "content": "State arc?"}]}],
-        [*right_dict, {"id": "e4", "conversation": [{"role": "system", "content": leaked_passage}, {"role": "user", "content": "Give sector?"}]}],
+        [
+            *left_dict,
+            {
+                "id": "t4",
+                "conversation": [
+                    {"role": "system", "content": leaked_passage},
+                    {"role": "user", "content": "State arc?"},
+                ],
+            },
+        ],
+        [
+            *right_dict,
+            {
+                "id": "e4",
+                "conversation": [
+                    {"role": "system", "content": leaked_passage},
+                    {"role": "user", "content": "Give sector?"},
+                ],
+            },
+        ],
     )
     assert leak_audit["ok"] is False and leak_audit["unstripped_8gram_hits"] >= 1
-    print(json.dumps({"selftest": "PASS", "quotas_8000": q}))
+    sys.stdout.write(json.dumps({"selftest": "PASS", "quotas_8000": q}) + "\n")
     return 0
 
 

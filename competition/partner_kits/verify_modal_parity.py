@@ -17,6 +17,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, "/workspace")
 for cand in (HERE.parent / "nebius_openrouter_curriculum", HERE.parent / "data_pipeline"):
     if cand.is_dir():
@@ -24,7 +25,7 @@ for cand in (HERE.parent / "nebius_openrouter_curriculum", HERE.parent / "data_p
 
 from eval_austere_suite import inject_canary_into_test_main, strip_c_main_function  # noqa: E402
 
-OUT_REPORT = HERE / "modal_parity_report.json"
+OUT_REPORT = Path("/tmp/modal_parity_report.json")
 
 TWO_TU_BASH_CMD = (
     "rm -f sol sol.o && "

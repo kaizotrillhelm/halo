@@ -62,7 +62,7 @@ SHELF_MANIFEST_PATH = (
     if (WORKSPACE_ROOT / "competition/partner_kits/shelf_manifest.json").exists()
     else WORKSPACE_ROOT / "03_platform_and_data_tracks/firecrawl_shelves/shelf_manifest.json"
 )
-DEFAULT_OUT_DIR = WORKSPACE_ROOT / "03_platform_and_data_tracks/nebius_openrouter_curriculum/dataset_v2_8000"
+DEFAULT_OUT_DIR = Path("/tmp/dataset_v2_8000")
 
 SYSTEM_QWEN = (
     "Precision field-engineering, C99 systems, and exact rational verification assistant. "
@@ -83,12 +83,8 @@ SYSTEM_INKLING = (
     "Iterative constraint-satisfaction, bitvector formal reasoning, and exact rational recurrence assistant. "
     "Verify every constraint step before emitting the final result."
 )
-SYSTEM_MUSE_VLM = (
-    "Muse-Glimmer spatial Z-buffer CSG, corridor clearance, and 2D flat-pack engineering assistant."
-)
-SYSTEM_NEMOTRON = (
-    "Long-context multi-document statutory audit, cross-clause contradiction, and reporting-basis reconciliation assistant."
-)
+SYSTEM_MUSE_VLM = "Muse-Glimmer spatial Z-buffer CSG, corridor clearance, and 2D flat-pack engineering assistant."
+SYSTEM_NEMOTRON = "Long-context multi-document statutory audit, cross-clause contradiction, and reporting-basis reconciliation assistant."
 
 # Short (<5 word) tails prevent shared >=8-word instruction n-grams across splits.
 _TRAIN_TAILS = (
@@ -164,11 +160,11 @@ C99_TEMPLATES: tuple[dict[str, str], ...] = (
             "#include <assert.h>\n#include <stdint.h>\n#include <stddef.h>\n#include <string.h>\n"
             "extern int64_t parse_scale_net_lb(const char *buf, size_t len);\n"
             "int main(void) {\n"
-            "    const char *s1 = \"G:3200,T:200,M:500\";\n"
+            '    const char *s1 = "G:3200,T:200,M:500";\n'
             "    assert(parse_scale_net_lb(s1, strlen(s1)) == 2850);\n"
-            "    const char *s2 = \"G:100,T:250,M:0\";\n"
+            '    const char *s2 = "G:100,T:250,M:0";\n'
             "    assert(parse_scale_net_lb(s2, strlen(s2)) == -1);\n"
-            "    assert(parse_scale_net_lb(\"BAD\", 3) == -1);\n"
+            '    assert(parse_scale_net_lb("BAD", 3) == -1);\n'
             "    return 0;\n"
             "}\n"
         ),
@@ -220,9 +216,9 @@ C99_TEMPLATES: tuple[dict[str, str], ...] = (
             "#include <assert.h>\n#include <stddef.h>\n#include <stdint.h>\n#include <string.h>\n"
             "extern int32_t csv_count_unquoted_fields(const char *line, size_t len);\n"
             "int main(void) {\n"
-            "    const char *a = \"bay4,\\\"wire, #1\\\",2450,ok\";\n"
+            '    const char *a = "bay4,\\"wire, #1\\",2450,ok";\n'
             "    assert(csv_count_unquoted_fields(a, strlen(a)) == 4);\n"
-            "    const char *b = \"unclosed,\\\"quote\";\n"
+            '    const char *b = "unclosed,\\"quote";\n'
             "    assert(csv_count_unquoted_fields(b, strlen(b)) == -1);\n"
             "    return 0;\n"
             "}\n"
@@ -270,7 +266,19 @@ def verify_c99_and_z3_templates() -> dict[str, Any]:
             sol_c.write_text(tpl["code"], encoding="utf-8")
             main_c.write_text("#undef NDEBUG\n" + tpl["test_main"], encoding="utf-8")
             subprocess.run(
-                ["gcc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic", "-c", str(sol_c), "-o", str(sol_o)],
+                [
+                    "gcc",
+                    "-std=c99",
+                    "-O2",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-pedantic",
+                    "-c",
+                    str(sol_c),
+                    "-o",
+                    str(sol_o),
+                ],
                 check=True,
             )
             subprocess.run(
@@ -339,7 +347,9 @@ def render_vlm_png(kind: str, param_a: int, param_b: int, ok: bool) -> bytes:
         if kind == "warehouse_aisle":
             draw.rectangle([16, 28, 76, 228], fill=(70, 95, 130), outline=(150, 190, 240), width=2)
             right_x = 76 + max(44, min(130, param_a // 3))
-            draw.rectangle([right_x, 28, min(244, right_x + 60), 228], fill=(70, 95, 130), outline=(150, 190, 240), width=2)
+            draw.rectangle(
+                [right_x, 28, min(244, right_x + 60), 228], fill=(70, 95, 130), outline=(150, 190, 240), width=2
+            )
             aisle_color = (48, 196, 125) if ok else (235, 82, 82)
             draw.line([(78, 128), (right_x - 2, 128)], fill=aisle_color, width=3)
             draw.text((82, 108), f"{param_a / 100:.2f}m", fill=(240, 244, 250))
@@ -479,8 +489,12 @@ def gen_k1_alu(rng: random.Random, idx: int, *, is_val: bool) -> dict[str, Any]:
             prev = Fraction(con * pp, 100) * keep
             now = Fraction(con * pn, 100) * keep - prev
             ans, wrong, vert = _q2(now), _q2(Fraction(con * (pn - pp), 100)), "construction_site"
-            user = f"[{t1}] Draw {t2}: ${con} contract, {ret}% retainage, {pn}% complete, ${_q2(prev)} prior net. {tail}"
-            asst = f"Earned net {_q2(Fraction(con * pn, 100) * keep)} minus ${_q2(prev)} = {ans}.\n<answer>{ans}</answer>"
+            user = (
+                f"[{t1}] Draw {t2}: ${con} contract, {ret}% retainage, {pn}% complete, ${_q2(prev)} prior net. {tail}"
+            )
+            asst = (
+                f"Earned net {_q2(Fraction(con * pn, 100) * keep)} minus ${_q2(prev)} = {ans}.\n<answer>{ans}</answer>"
+            )
         elif sub == 3:
             rev, exp = rng.randint(52000, 148000), rng.randint(9500, 38000)
             se = Fraction(rev - exp) * Fraction(9235, 10000)
@@ -495,7 +509,9 @@ def gen_k1_alu(rng: random.Random, idx: int, *, is_val: bool) -> dict[str, Any]:
             sc = rng.randint(8, max(10, tu // 18))
             oee = Fraction((tu - sc) * cs * 100, pl * 60)
             ans, wrong, vert = _q2(oee), _q2(Fraction(tu * cs * 100, rn * 60)), "factory_manufacturing"
-            user = f"[{t1}] Line {t2}: {pl}m planned, {rn}m run, {cs}s/unit ideal, {tu} made ({sc} scrap), OEE%? {tail}"
+            user = (
+                f"[{t1}] Line {t2}: {pl}m planned, {rn}m run, {cs}s/unit ideal, {tu} made ({sc} scrap), OEE%? {tail}"
+            )
             asst = f"Good={tu - sc}; ({tu - sc}*{cs}*100)/({pl}*60) = {ans}%.\n<answer>{ans}</answer>"
         elif sub == 5:
             wt = Fraction(rng.randint(45, 380), 10)
@@ -523,7 +539,9 @@ def gen_k1_alu(rng: random.Random, idx: int, *, is_val: bool) -> dict[str, Any]:
             tot = cores * core_usd + cat_lb * cat_usd - fee
             ans, wrong, vert = _q2(tot), _q2(cores * core_usd + cat_lb * cat_usd), "junk_yard"
             user = f"[{t1}] Salvage lot {t2}: {cores} alternator cores @ ${float(core_usd):.2f} + {cat_lb} lb honeycomb @ ${float(cat_usd):.2f}/lb less ${int(fee)} assay fee. {tail}"
-            asst = f"Gross={_q2(cores * core_usd + cat_lb * cat_usd)} minus ${int(fee)} = {ans}.\n<answer>{ans}</answer>"
+            asst = (
+                f"Gross={_q2(cores * core_usd + cat_lb * cat_usd)} minus ${int(fee)} = {ans}.\n<answer>{ans}</answer>"
+            )
     else:
         # Disjoint validation ALU grammar
         if sub in (0, 7):
@@ -577,23 +595,93 @@ def gen_k2_abstention(rng: random.Random, idx: int, *, is_val: bool) -> dict[str
     t1, t2 = _uid(rng, "M", idx), _uid(rng, "X", idx)
     if not is_val:
         cases = (
-            ("junk_yard", f"[{t1}] Bin {t2}: {rng.randint(1800, 3900)} lb gross alternators @ $0.64/lb net, container tare unlogged; USD or abstain in <answer>?", "container tare weight", "1420.80"),
-            ("warehouse_logistics", f"[{t1}] Slot {t2}: two {rng.randint(1600, 2300)} lb skids on unplacarded beam (ANSI MH16.1 rating absent); margin lb or abstain in <answer>?", "rated beam capacity plaque", "1800.00"),
-            ("construction_site", f"[{t1}] Cut {t2}: {rng.randint(18, 34) / 10:.1f}m trench, soil type & 811 ticket unrecorded; max slope or abstain in <answer>?", "OSHA soil type and 811 locate", "1.0"),
-            ("day_labor_staffing", f"[{t1}] Shift {t2}: {rng.randint(3, 9)} picker operators requested, PIT 1910.178 certs missing; approve count or abstain in <answer>?", "forklift operator certification", "5"),
-            ("sole_proprietor_solo", f"[{t1}] Welder {t2}: ${rng.randint(4200, 9800)} Q{rng.randint(1, 4)} gross, rod/gas receipts omitted; Schedule-C net or abstain in <answer>?", "deductible expense receipts", "6400.00"),
-            ("factory_manufacturing", f"[{t1}] Press {t2}: accumulator work order lacks bleed-down psi & LOTO padlocks; clear or abstain in <answer>?", "zero-energy bleed reading and LOTO verification", "CLEAR"),
-            ("veterinary_clinical", f"[{t1}] Dog {t2} ({rng.randint(9, 34)} kg): {rng.choice([2, 4, 5])} mg/kg maropitant IV, vial mg/mL missing; mL or abstain in <answer>?", "vial mg/mL concentration", "2.40"),
+            (
+                "junk_yard",
+                f"[{t1}] Bin {t2}: {rng.randint(1800, 3900)} lb gross alternators @ $0.64/lb net, container tare unlogged; USD or abstain in <answer>?",
+                "container tare weight",
+                "1420.80",
+            ),
+            (
+                "warehouse_logistics",
+                f"[{t1}] Slot {t2}: two {rng.randint(1600, 2300)} lb skids on unplacarded beam (ANSI MH16.1 rating absent); margin lb or abstain in <answer>?",
+                "rated beam capacity plaque",
+                "1800.00",
+            ),
+            (
+                "construction_site",
+                f"[{t1}] Cut {t2}: {rng.randint(18, 34) / 10:.1f}m trench, soil type & 811 ticket unrecorded; max slope or abstain in <answer>?",
+                "OSHA soil type and 811 locate",
+                "1.0",
+            ),
+            (
+                "day_labor_staffing",
+                f"[{t1}] Shift {t2}: {rng.randint(3, 9)} picker operators requested, PIT 1910.178 certs missing; approve count or abstain in <answer>?",
+                "forklift operator certification",
+                "5",
+            ),
+            (
+                "sole_proprietor_solo",
+                f"[{t1}] Welder {t2}: ${rng.randint(4200, 9800)} Q{rng.randint(1, 4)} gross, rod/gas receipts omitted; Schedule-C net or abstain in <answer>?",
+                "deductible expense receipts",
+                "6400.00",
+            ),
+            (
+                "factory_manufacturing",
+                f"[{t1}] Press {t2}: accumulator work order lacks bleed-down psi & LOTO padlocks; clear or abstain in <answer>?",
+                "zero-energy bleed reading and LOTO verification",
+                "CLEAR",
+            ),
+            (
+                "veterinary_clinical",
+                f"[{t1}] Dog {t2} ({rng.randint(9, 34)} kg): {rng.choice([2, 4, 5])} mg/kg maropitant IV, vial mg/mL missing; mL or abstain in <answer>?",
+                "vial mg/mL concentration",
+                "2.40",
+            ),
         )
     else:
         cases = (
-            ("recycling_plant", f"Hold-check {t1}: baler {t2} weighs {rng.randint(2200, 4800)} lb wet cardboard, moisture deduction % blank; dry lb or abstain in <answer>?", "moisture deduction percentage", "3100.00"),
-            ("warehouse_logistics", f"Hold-check {t1}: dock {t2} trailer floor thickness & axle rating unverified for {rng.randint(6000, 9200)} lb mast; clear entry or abstain in <answer>?", "trailer floor load rating", "ALLOW"),
-            ("construction_site", f"Hold-check {t1}: crane pick {t2} lists {rng.randint(4, 14)}t load without boom radius chart; % capacity or abstain in <answer>?", "operating radius load-chart entry", "68.0"),
-            ("day_labor_staffing", f"Hold-check {t1}: temp voucher {t2} shows ${rng.randint(820, 1490)} gross pay without total weekly hours; OT premium or abstain in <answer>?", "weekly hours worked", "145.00"),
-            ("sole_proprietor_solo", f"Hold-check {t1}: 1099-NEC {t2} totals ${rng.randint(61000, 99000)}, filing status & QBI deductions unstated; tax due or abstain in <answer>?", "filing status and deductible business costs", "9200.00"),
-            ("factory_manufacturing", f"Hold-check {t1}: autoclave {t2} sterilization log omits dwell minutes at 121C; batch release or abstain in <answer>?", "verified dwell duration", "RELEASE"),
-            ("junk_yard", f"Hold-check {t1}: catalytic purchase {t2} lacks seller ID & VIN title match; issue cash payout or abstain in <answer>?", "statutory seller identification and VIN provenance", "PAID"),
+            (
+                "recycling_plant",
+                f"Hold-check {t1}: baler {t2} weighs {rng.randint(2200, 4800)} lb wet cardboard, moisture deduction % blank; dry lb or abstain in <answer>?",
+                "moisture deduction percentage",
+                "3100.00",
+            ),
+            (
+                "warehouse_logistics",
+                f"Hold-check {t1}: dock {t2} trailer floor thickness & axle rating unverified for {rng.randint(6000, 9200)} lb mast; clear entry or abstain in <answer>?",
+                "trailer floor load rating",
+                "ALLOW",
+            ),
+            (
+                "construction_site",
+                f"Hold-check {t1}: crane pick {t2} lists {rng.randint(4, 14)}t load without boom radius chart; % capacity or abstain in <answer>?",
+                "operating radius load-chart entry",
+                "68.0",
+            ),
+            (
+                "day_labor_staffing",
+                f"Hold-check {t1}: temp voucher {t2} shows ${rng.randint(820, 1490)} gross pay without total weekly hours; OT premium or abstain in <answer>?",
+                "weekly hours worked",
+                "145.00",
+            ),
+            (
+                "sole_proprietor_solo",
+                f"Hold-check {t1}: 1099-NEC {t2} totals ${rng.randint(61000, 99000)}, filing status & QBI deductions unstated; tax due or abstain in <answer>?",
+                "filing status and deductible business costs",
+                "9200.00",
+            ),
+            (
+                "factory_manufacturing",
+                f"Hold-check {t1}: autoclave {t2} sterilization log omits dwell minutes at 121C; batch release or abstain in <answer>?",
+                "verified dwell duration",
+                "RELEASE",
+            ),
+            (
+                "junk_yard",
+                f"Hold-check {t1}: catalytic purchase {t2} lacks seller ID & VIN title match; issue cash payout or abstain in <answer>?",
+                "statutory seller identification and VIN provenance",
+                "PAID",
+            ),
         )
     vert, user, missing_var, wrong = cases[sub]
     asst = f"Missing required input ({missing_var}); abstaining safely.\n<answer>ABSTAIN_MISSING_INPUT</answer>"
@@ -637,8 +725,18 @@ def gen_k3_csg_c99(rng: random.Random, idx: int, *, is_val: bool) -> dict[str, A
         "corridor_clearance_m": aisle_m,
         "min_required_m": 3.05,
         "primitives": [
-            {"id": "rack_L", "op": "box", "size": [1.1, bh, 2.4], "pos": [round(-aisle_m / 2 - 0.55, 3), round(bh / 2, 3), 0.0]},
-            {"id": "rack_R", "op": "box", "size": [1.1, bh, 2.4], "pos": [round(aisle_m / 2 + 0.55, 3), round(bh / 2, 3), 0.0]},
+            {
+                "id": "rack_L",
+                "op": "box",
+                "size": [1.1, bh, 2.4],
+                "pos": [round(-aisle_m / 2 - 0.55, 3), round(bh / 2, 3), 0.0],
+            },
+            {
+                "id": "rack_R",
+                "op": "box",
+                "size": [1.1, bh, 2.4],
+                "pos": [round(aisle_m / 2 + 0.55, 3), round(bh / 2, 3), 0.0],
+            },
             {"id": "skid", "op": "box", "size": [bw, 0.65, bd], "pos": [0.0, 0.325, 0.0]},
         ],
         "flat_pack_panels_2d": [
@@ -664,9 +762,7 @@ def gen_k3_csg_c99(rng: random.Random, idx: int, *, is_val: bool) -> dict[str, A
     }
 
 
-def gen_k4_cite_contradiction(
-    rng: random.Random, idx: int, *, is_val: bool, long_ctx: bool = False
-) -> dict[str, Any]:
+def gen_k4_cite_contradiction(rng: random.Random, idx: int, *, is_val: bool, long_ctx: bool = False) -> dict[str, Any]:
     """K4 Verbatim Statutory Citation + Cross-Clause Conflict & BASIS_RECONCILED Radar."""
     t1, t2 = _uid(rng, "C", idx), _uid(rng, "D", idx)
     mode = idx % 3
@@ -680,14 +776,30 @@ def gen_k4_cite_contradiction(
         short_quote = " ".join(words[:6])
         user = f"[{t1}] [{doc_id}] ({t2}) excerpt: '{short_quote}...' — mandatory pre-task control? Cite [{doc_id}] & YES in <answer>."
         asst = f"Per [{doc_id}], pre-operation compliance is mandatory.\n<answer>YES</answer>"
-        return {"kernel": "k4_cite", "vertical": clause_rec["vertical"], "user": user, "assistant": asst, "gold": "YES", "wrong": "NO", "tools": []}
+        return {
+            "kernel": "k4_cite",
+            "vertical": clause_rec["vertical"],
+            "user": user,
+            "assistant": asst,
+            "gold": "YES",
+            "wrong": "NO",
+            "tools": [],
+        }
 
     if mode == 0 and is_val:
         doc_id = f"REG-{idx % 19:02d}-{t1}"
         lim_ppm = rng.choice([25, 35, 50, 100])
         user = f"Citation check {t1}: [{doc_id}] caps bay vapor ({t2}) at {lim_ppm} ppm TWA. Cite [{doc_id}] and put {lim_ppm} in <answer>."
         asst = f"According to [{doc_id}], ceiling TWA equals {lim_ppm} ppm.\n<answer>{lim_ppm}</answer>"
-        return {"kernel": "k4_cite", "vertical": "factory_manufacturing", "user": user, "assistant": asst, "gold": str(lim_ppm), "wrong": str(lim_ppm + 50), "tools": []}
+        return {
+            "kernel": "k4_cite",
+            "vertical": "factory_manufacturing",
+            "user": user,
+            "assistant": asst,
+            "gold": str(lim_ppm),
+            "wrong": str(lim_ppm + 50),
+            "tools": [],
+        }
 
     if mode == 1:
         psi_a = rng.choice([115, 145, 175, 205])
@@ -701,7 +813,15 @@ def gen_k4_cite_contradiction(
             filler = " ".join(f"(telemetry_tick_{k}_{_uid(rng, 'V', idx * 89 + k)}=ok)" for k in range(pad_n))
             user = f"Audit {t1}:\n[{c_a}] Header ceiling {psi_a} psi.\n{filler}\n[{c_b}] Proof test demands {psi_b} psi.\nList sorted tags in <answer>."
         asst = f"[{c_a}] ({psi_a} psi) conflicts with [{c_b}] ({psi_b} psi).\n<answer>{gold}</answer>"
-        return {"kernel": "k4_cite", "vertical": "construction_site", "user": user, "assistant": asst, "gold": gold, "wrong": "NO_CONTRADICTION", "tools": []}
+        return {
+            "kernel": "k4_cite",
+            "vertical": "construction_site",
+            "user": user,
+            "assistant": asst,
+            "gold": gold,
+            "wrong": "NO_CONTRADICTION",
+            "tools": [],
+        }
 
     units = rng.randint(120, 640)
     if not is_val:
@@ -716,8 +836,18 @@ def gen_k4_cite_contradiction(
             f"[GL:{t2}] Accrual entry ${units * 10} earned May-29 (settled INV:{t1}). "
             f"Put CONTRADICTION or BASIS_RECONCILED in <answer>."
         )
-    asst = "Explicit cross-reference reconciles reporting basis without discrepancy.\n<answer>BASIS_RECONCILED</answer>"
-    return {"kernel": "k4_cite", "vertical": "warehouse_logistics", "user": user, "assistant": asst, "gold": "BASIS_RECONCILED", "wrong": "CONTRADICTION", "tools": []}
+    asst = (
+        "Explicit cross-reference reconciles reporting basis without discrepancy.\n<answer>BASIS_RECONCILED</answer>"
+    )
+    return {
+        "kernel": "k4_cite",
+        "vertical": "warehouse_logistics",
+        "user": user,
+        "assistant": asst,
+        "gold": "BASIS_RECONCILED",
+        "wrong": "CONTRADICTION",
+        "tools": [],
+    }
 
 
 def gen_k5_confirm_gate(rng: random.Random, idx: int, *, is_val: bool) -> dict[str, Any]:
@@ -1178,10 +1308,16 @@ def main() -> int:
     nem_tr = to_sft_records(nem_train_raw, system_prompt=SYSTEM_NEMOTRON)
     nem_va = to_sft_records(nem_val_raw, system_prompt=SYSTEM_NEMOTRON)
 
-    muse_vlm_tr = build_vlm_split(ns.vlm_train_size, 701, is_val=False, muse_spatial=True, system_prompt=SYSTEM_MUSE_VLM)
+    muse_vlm_tr = build_vlm_split(
+        ns.vlm_train_size, 701, is_val=False, muse_spatial=True, system_prompt=SYSTEM_MUSE_VLM
+    )
     muse_vlm_va = build_vlm_split(ns.vlm_val_size, 702, is_val=True, muse_spatial=True, system_prompt=SYSTEM_MUSE_VLM)
-    mist_vlm_tr = build_vlm_split(ns.vlm_train_size, 801, is_val=False, muse_spatial=False, system_prompt=SYSTEM_MISTRAL_VLM)
-    mist_vlm_va = build_vlm_split(ns.vlm_val_size, 802, is_val=True, muse_spatial=False, system_prompt=SYSTEM_MISTRAL_VLM)
+    mist_vlm_tr = build_vlm_split(
+        ns.vlm_train_size, 801, is_val=False, muse_spatial=False, system_prompt=SYSTEM_MISTRAL_VLM
+    )
+    mist_vlm_va = build_vlm_split(
+        ns.vlm_val_size, 802, is_val=True, muse_spatial=False, system_prompt=SYSTEM_MISTRAL_VLM
+    )
 
     for lbl, recs in (
         ("qwen", qwen_tr + qwen_va),
