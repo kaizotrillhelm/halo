@@ -1,0 +1,55 @@
+# ft-gpt-oss Stage-2: openai/gpt-oss-20b Harmony Dual-Channel (analysis + final) White Circle View.FULL Offline Dr. GRPO (EP=2, 2x H200)
+# Enforces Harmony dual-channel `<|channel|>analysis` + `<|channel|>final` and `reasoning_effort: low` train/eval symmetry.
+# Pre-filter: python competition/data_pipeline/filter_nondegenerate_grpo_groups.py --min-margin 0.25
+model_name_or_path: openai/gpt-oss-20b
+model_revision: 6cee5e81ee83917806bbde320786a8fb61efebee
+reset_sinks: false
+attn_implementation: eager
+moe_balancing: none
+expert_parallel_size: 2
+ep_scope: node
+ep_lazy_loading: true
+use_grouped_gemm: true
+chat_template: jinja-templates/gpt-oss/gpt-oss-harmony.jinja
+force_chat_template: true
+tools_field: tools
+reasoning_effort_field: reasoning_effort
+dataset:
+  - KaizoTrillhelm/halo-stage2-offline-grpo
+test_size: null
+generate_eval_examples: false
+loss_type: dr_grpo
+advantage_method: z_norm
+kl_beta: 0.03
+use_chunked_grpo_logprobs: true
+drop_degenerate_groups: true
+min_log_prob: -3.0
+initial_min_log_prob: -0.5
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.0
+lora_target_modules: '.*layers\.\d+\.self_attn\.(v_proj|o_proj)'
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+max_steps: 60
+learning_rate: 5.0e-06
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 8
+max_prompt_length: 1024
+max_completion_length: 1024
+seed: 42
+eval_strategy: steps
+eval_steps: 30
+save_strategy: steps
+save_steps: 60
+save_total_limit: 1
+save_only_model: true
+logging_steps: 10
+report_to: none
+output_dir: /tmp/ft-gpt-oss-stage2-grpo-ckpt
