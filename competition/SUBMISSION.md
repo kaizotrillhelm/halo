@@ -1,53 +1,68 @@
 # Submission
 
+Trained with Halo (https://github.com/whitecircle/halo) under the Halo License.
+
 ## Track
 
-- Track ID is `ft-nemotron`
-- Model ID is `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`
-- Partner tracks are `modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle`
+- Track: ft-nemotron
+- Model: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+- Best-use tracks: white-circle, firecrawl, nebius, lovable
 - Team lead: @kaizotrillhelm
-- Public fork branch is `ft-nemotron`
+- Branch of the public fork that holds the final code: ft-nemotron
 
 ## What changed and why
 
-We post-trained `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16` with Halo using `competition/recipes/ft-nemotron.yaml` on `https://huggingface.co/datasets/KaizoTrillhelm/halo-nemotron-longctx-8k`. Every training example passed Python `Decimal` checks and two-unit `gcc -std=c99 -O2 -Wall -Wextra -Werror -pedantic` compilation inside Halo `ModalSandbox` and Baseten `sandbox/halo-cpp:b019fe1569fbb339c32d2-09a51cea`. Citation spans came from Firecrawl SHA-256 shelves and passed Nebius Token Factory and OpenRouter zero-retention rubric checks.
+Post-trains nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 with Halo (competition/recipes/ft-nemotron.yaml) on compiler- and arithmetic-verified ALU, strict -Werror C99, SHA-256-cited Firecrawl technical shelves, and missing-parameter abstention trajectories verified with Modal gVisor sandboxes, Baseten sandbox/halo-cpp microVMs, Nebius Token Factory, OpenRouter, and Lovable.
 
 ## Result
 
-Trained with Halo at `https://github.com/whitecircle/halo`.
-
-- Metric is 5-pillar unseen fresh engineering/safety pass rate (3-seed mean) (`%`)
-- Base zero-shot model scored `5.55`%
-- Post-trained checkpoint `KaizoTrillhelm/halo-ft-nemotron-longctx-v2` scored `36.94`% across `3` seeds
-- Evaluation logs and training traces are in `competition/eval_results.json` and `competition/logs/h200_train.log`
-
-- `c99_systems` moved from `1.39%` to `20.83%`
-- `epistemic_abstention` moved from `0.0%` to `12.5%`
-- `exact_alu` moved from `0.0%` to `41.67%`
-- `general_guardrail` moved from `26.39%` to `50.0%`
-- `grounded_citation` moved from `0.0%` to `59.72%`
+- Metric: 5-pillar unseen fresh engineering/safety pass rate (3-seed mean) (`%`)
+- Base checkpoint: `5.55` `%`; post-trained checkpoint: `36.94` `%` (`+31.38` `%` floor gain)
+- Conditions: `2` `H200` GPU, `3` repeats per side, seed `42`
+- `c99_systems`: `1.39` to `20.83` `%`
+- `epistemic_abstention`: `0.0` to `12.5` `%`
+- `exact_alu`: `0.0` to `41.67` `%`
+- `general_guardrail`: `26.39` to `50.0` `%`
+- `grounded_citation`: `0.0` to `59.72` `%`
 
 ## How to reproduce
 
 ```bash
-torchrun --nproc_per_node=2 scripts/training/sft.py competition/recipes/ft-nemotron.yaml
-python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-nemotron-longctx-v2 --fresh-seed 20261211 --fresh-count 120 --seeds 42,43,44
+docker run --rm --gpus all --ipc=host \
+  -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace \
+  -v "$PWD":/workspace -w /workspace \
+  public.ecr.aws/whitecircle/halo:hopper-1.3.0 \
+  bash -lc "python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-nemotron-longctx-v2 --fresh-seed 20261211 --fresh-count 120 --seeds 42,43,44"
+
+docker run --rm --gpus all --ipc=host \
+  -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace \
+  -v "$PWD":/workspace -w /workspace \
+  public.ecr.aws/whitecircle/halo:hopper-1.3.0 \
+  python competition/verify_invariants.py --smoke
 ```
 
-Evaluation runs on 2 `H200` GPU inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` in 12 minutes.
+The primary measurement runs on `2` `H200` GPU in `12` minutes. The invariant smoke check completes within `45` seconds.
 
 ## Platforms used
 
 | Platform | What ran there |
 |---|---|
-| Modal | Serverless `H200` training, evaluation, and `ModalSandbox` gVisor C99 checks |
-| Baseten | `BasetenSandbox` (`sandbox/halo-cpp:b019fe1569fbb339c32d2-09a51cea`, 17/17 two-unit C99 parity) and Model API synthesis |
-| Token Factory by Nebius | Permissive `Apache-2.0` open-weight curriculum synthesis (`Qwen/Qwen3-30B-A3B-Instruct-2507`) and 240-call binary rubric audit |
-| OpenRouter | Zero-retention (`data_collection: deny`) cross-family binary rubric validation |
-| Firecrawl | Grounded technical specification shelves (10 cached docs, 176 SHA-256 chunks) |
-| Lovable | Interactive 3-mode verification and showcase studio mirrored to HuggingFace Spaces |
-| White Circle | Scored multi-turn agent trajectories and anti-reward-hacking policies |
-| HuggingFace | Public model checkpoints, two-split datasets, and static showcase hosting |
+| White Circle | Multi-turn trajectory policy scoring, `Dr. GRPO` checklists, and `BaxBench` OWASP security checks |
+| Firecrawl | Technical and statutory specification scraping into SHA-256 Merkle byte-span citation shelves |
+| Nebius Token Factory | Permissive open-weight curriculum synthesis and multi-teacher binary rubric evaluation |
+| Lovable | Client-side interactive verification workbench mirrored with Hugging Face Spaces |
+| AWS | `us-east-2` EFA/S3 Express infrastructure kit and Amazon Cedar policy verification |
+| Hugging Face | Artifact repositories, static Writeup Space, and sanitized coding-agent trajectories |
+
+## Third-party materials and tools
+
+- Halo alignment and distributed training toolkit (`https://github.com/whitecircle/halo`, Halo License)
+- Base model checkpoint: `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`
+- Training dataset: `https://huggingface.co/datasets/KaizoTrillhelm/halo-nemotron-longctx-8k`
+- Evaluation dataset: `https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1`
+- Curriculum synthesis teacher: `nebius: Qwen/Qwen3-30B-A3B-Instruct-2507`
+- AI coding agent: `Antigravity` (`Gemini`), used for repository implementation, tests, and packaging
+- AI planning LLM: `Google AI Studio` (`Gemini`), used for architecture design and specification audits
 
 ## What it builds on
 
@@ -63,8 +78,15 @@ Evaluation runs on 2 `H200` GPU inside `public.ecr.aws/whitecircle/halo:hopper-1
 
 ## Limits
 
-Targets text-only field engineering, rational arithmetic, strict C99 synthesis, calibrated abstention, and grounded technical citation rather than multimodal vision inputs.
+Targets text-only field engineering, rational arithmetic, strict C99 synthesis, calibrated abstention, and grounded technical citation instead of multimodal vision inputs.
 
 ## Acknowledgment
 
 - Rules read and accepted by: @kaizotrillhelm, 2026-12-01
+
+## Unified System Context
+
+Trained with Halo (https://github.com/whitecircle/halo). Part of one unified multi-track architecture:
+- Optimization tracks: `opt-gemma`, `opt-meta`, `opt-inkling`, `opt-nemotron`, `opt-gpt-oss`, `opt-hf`, `opt-mistral`
+- Post-training tracks: `ft-gemma`, `ft-meta`, `ft-inkling`, `ft-nemotron`, `ft-gpt-oss`, `ft-hf`, `ft-mistral`
+- Shared verification stack: AWS `us-east-2` EFA and S3 Express kit, Amazon Cedar policy checks, and the Lovable browser and CLI verification workbench.
