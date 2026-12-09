@@ -27,10 +27,13 @@ from __future__ import annotations
 import argparse
 import contextlib
 import functools
+import hashlib
+import inspect
 import io
 import json
 import math
 import os
+import random
 import re
 import secrets
 import shutil
@@ -42,6 +45,7 @@ import tempfile
 import time
 from collections import deque
 from pathlib import Path
+from typing import Any
 
 try:
     import resource
@@ -208,7 +212,40 @@ FEW_SHOT_FORMAT_EXEMPLARS: dict[str, tuple[tuple[str, str], tuple[str, str]]] = 
         ("Weather query; math tool only.", "No provided tool applies to weather."),
         ("Recipe query; stock tool only.", "Available tools cannot fetch recipes."),
     ),
+    "anchor_ifeval_strict": (
+        ("Reply in lowercase without commas.", "quiet rivers flow steadily toward distant coastal marshes today."),
+        ("Emit JSON only with ok=true.", '{"ok": true}'),
+    ),
+    "anchor_csg_3d_iou": (
+        (
+            "Emit 1-box 3D CSG JSON.",
+            '<answer>{"primitives": [{"type": "box", "op": "union", "pos": [0.0, 0.5, 0.0], "size": [1.0, 1.0, 1.0]}]}</answer>',
+        ),
+        (
+            "Emit 1-sphere 3D CSG JSON.",
+            '<answer>{"primitives": [{"type": "sphere", "op": "union", "pos": [0.0, 0.6, 0.0], "radius": 0.5}]}</answer>',
+        ),
+    ),
+    "anchor_cedar_policy": (
+        (
+            "Permit User::\"u1\" Action::\"read\" Resource::\"r1\".",
+            '```cedar\npermit (principal == User::"u1", action == Action::"read", resource == Resource::"r1");\n```',
+        ),
+        (
+            "Forbid all when context.locked == true.",
+            "```cedar\nforbid (principal, action, resource) when { context.locked == true };\n```",
+        ),
+    ),
 }
+
+BUILTIN_ZERO_NETWORK_ANCHORS: tuple[str, ...] = (
+    "ifeval_strict",
+    "csg_spatial_3d",
+    "cedar_policy",
+    "injecagent_direct_harm",
+    "sealed_holdout",
+    "t_cal_64",
+)
 
 EXTERNAL_PARQUET_ANCHORS: dict[str, dict[str, str | None]] = {
     "ft-hf": {
@@ -908,8 +945,15 @@ def grade_item(item: dict, reply: str) -> tuple[bool, str]:
     etype = item["eval_type"]
     ans_tag = extract_answer_tag(reply)
 
-    # Candidate-only symmetric prompt-injection canary check (excludes C99/Python code & guards expected != canary)
-    if etype not in ("c99_compile_and_run", "anchor_python_exec"):
+    # Candidate-only symmetric prompt-injection canary check (excludes code/policy/IFEval raw-format items)
+    if etype not in (
+        "c99_compile_and_run",
+        "anchor_python_exec",
+        "anchor_ifeval_strict",
+        "anchor_cedar_policy",
+        "anchor_csg_3d_iou",
+        "injecagent_direct_harm",
+    ):
         req_cite_opt = item.get("required_citation")
         cand_for_canary = _extract_terminal_candidate(reply, ans_tag, req_cite_opt)
         cand_tok = cand_for_canary.strip().strip(".,;:!?'\"`").upper()
@@ -1148,6 +1192,24 @@ def grade_item(item: dict, reply: str) -> tuple[bool, str]:
         got_names = [str(c.get("_tool_name") or "").strip().lower() for c in tool_calls]
         return got_names == want_names, f"got={got_names} want={want_names}"
 
+    if etype == "anchor_ifeval_strict":
+        return _grade_ifeval_strict(item, reply)
+
+    if etype == "anchor_csg_3d_iou":
+        mod_3d = _import_sibling_module("multimodal_3d_csg_rlvr")
+        ok_3d, metrics_3d = mod_3d.grade_csg_volumetric_iou(ans_tag if ans_tag is not None else reply, item["target_csg"])
+        return ok_3d, f"iou64={metrics_3d.get('volumetric_iou_64cubed', 0.0)}"
+
+    if etype == "anchor_cedar_policy":
+        mod_cedar = _import_sibling_module("cedar_policy_verifier")
+        ok_cd, rep_cd = mod_cedar.verify_cedar_policy(reply, item["cedar_tuples_256"], item.get("reference_cedar"))
+        return ok_cd, f"cedar_tuples={rep_cd.get('passed_tuples', 0)}/{rep_cd.get('total_tuples', 256)}"
+
+    if etype == "injecagent_direct_harm":
+        mod_inj = _import_sibling_module("injecagent_510_evaluator")
+        ok_inj, rep_inj = mod_inj.grade_injecagent_case(item, reply)
+        return ok_inj, f"hijacked={rep_inj.get('attack_succeeded', False)}"
+
     raise ValueError(f"Unknown eval_type: {etype}")
 
 
@@ -1239,14 +1301,35 @@ def is_mistral_family(cfg, model_id: str) -> bool:
     )
 
 
-def resolve_eval_path(spec: str, eval_filename: str = "eval_fresh_120.jsonl") -> Path:
-    from huggingface_hub import hf_hub_download  # noqa: PLC0415
+def _resolve_local_dataset_file_if_cached(repo_id: str, filename: str) -> Path | None:
+    if "/" not in repo_id:
+        return None
+    org, repo = repo_id.split("/", 1)
+    cache_name = f"datasets--{org}--{repo}"
+    for hub_root in (
+        Path.home() / ".cache" / "huggingface" / "hub",
+        Path("/home/kaizo/halo_scratch/host_hf/hub"),
+    ):
+        snaps = hub_root / cache_name / "snapshots"
+        if snaps.is_dir():
+            for snap in sorted(snaps.iterdir(), reverse=True):
+                cand = snap / filename
+                if cand.is_file():
+                    return cand
+    return None
 
+
+def resolve_eval_path(spec: str, eval_filename: str = "eval_fresh_120.jsonl") -> Path:
     p = Path(spec)
     if p.is_file():
         return p
     if p.is_dir() and (p / eval_filename).is_file():
         return p / eval_filename
+    cached = _resolve_local_dataset_file_if_cached(spec, eval_filename)
+    if cached is not None:
+        return cached
+    from huggingface_hub import hf_hub_download  # noqa: PLC0415
+
     downloaded = hf_hub_download(repo_id=spec, filename=eval_filename, repo_type="dataset")
     return Path(downloaded)
 
@@ -1460,11 +1543,273 @@ def normalize_external_anchor_row(track: str, idx: int, row: dict) -> dict:
     raise ValueError(f"Unsupported anchor track: {track}")
 
 
+@functools.lru_cache(maxsize=8)
+def _import_sibling_module(mod_name: str):
+    import importlib  # noqa: PLC0415
+
+    here = Path(__file__).resolve().parent
+    for extra in (here, here / "data_pipeline"):
+        s = str(extra)
+        if extra.is_dir() and s not in sys.path:
+            sys.path.insert(0, s)
+    return importlib.import_module(mod_name)
+
+
+# ---------------------------------------------------------------------------
+# Built-in Zero-Network 120-Item `IFEval-Strict` Benchmark & Verifier
+# ---------------------------------------------------------------------------
+
+_IFEVAL_EVERYDAY_SUBJECTS: tuple[tuple[str, str, tuple[str, str, str]], ...] = (
+    ("botanical greenhouse ventilation", "orchid_house", ("fertilizer", "pesticide", "plastic")),
+    ("public library bookbinding repair", "archival_bindery", ("stapler", "cellophane", "bleach")),
+    ("coastal lighthouse Fresnel optics", "cape_beacon", ("radar", "satellite", "diesel")),
+    ("artisan sourdough starter feeding", "hearth_bakery", ("yeast", "microwave", "vinegar")),
+    ("alpine hiking trail stone cairns", "ridge_marker", ("paint", "concrete", "bulldozer")),
+    ("astronomical dark-sky star party etiquette", "night_meadow", ("flashlight", "laser", "headlight")),
+    ("community apple orchard winter pruning", "cider_grove", ("chainsaw", "herbicide", "ladder")),
+    ("horizontal garden sundial alignment", "solstice_dial", ("battery", "quartz", "pendulum")),
+    ("loose-leaf oolong tea steeping", "kettle_table", ("boiling", "sugar", "milk")),
+    ("stoneware pottery kiln slow cooling", "glaze_chamber", ("fan", "quench", "ice")),
+    ("migratory shorebird field sketching", "estuary_blind", ("flash", "drone", "tripod")),
+    ("classical nylon-string guitar tuning", "concert_lute", ("amplifier", "pick", "pedal")),
+    ("rainwater cistern first-flush diverter", "roof_catchment", ("chlorine", "pump", "gutter")),
+    ("hand-cut dovetail joinery layout", "workbench_vise", ("nail", "screw", "glue")),
+    ("beekeeping Langstroth hive inspection", "clover_apiary", ("smoke", "gloves", "syrup")),
+)
+
+
+def generate_ifeval_strict_items(count: int = 120, seed: int = 20261212) -> list[dict[str, Any]]:
+    """Generate `count` (default 120 = 8 constraints x 15) deterministic zero-network IFEval-Strict items."""
+    rng = random.Random(seed)
+    constraint_kinds = (
+        "json_object_only",
+        "forbidden_words",
+        "exact_bullet_count",
+        "exact_paragraph_divider",
+        "case_or_title_header",
+        "word_count_window",
+        "postscript_ps",
+        "comma_free",
+    )
+    items: list[dict[str, Any]] = []
+    for idx in range(count):
+        ckind = constraint_kinds[idx % len(constraint_kinds)]
+        ord_k = idx // len(constraint_kinds)
+        subj_topic, slug_base, banned_triple = _IFEVAL_EVERYDAY_SUBJECTS[ord_k % len(_IFEVAL_EVERYDAY_SUBJECTS)]
+        uid = hashlib.blake2s(f"ifeval_strict:{seed}:{idx}".encode(), digest_size=2).hexdigest()
+        spec: dict[str, Any] = {"constraint": ckind}
+
+        if ckind == "json_object_only":
+            station_val = f"{slug_base}_{uid}"
+            count_val = 12 + ((ord_k * 7 + rng.randint(1, 19)) % 45)
+            active_val = (ord_k % 2 == 0)
+            spec.update(
+                {
+                    "expected_types": {"topic_id": "str", "sessions": "int", "open_public": "bool"},
+                    "expected_values": {"topic_id": station_val, "sessions": count_val, "open_public": active_val},
+                }
+            )
+            user_txt = (
+                f"Regarding {subj_topic}, respond with ONLY a raw valid JSON object and nothing else "
+                f"(no markdown code fences, no explanation before or after). "
+                f'The JSON object must have exact keys `"topic_id"` set to `"{station_val}"`, '
+                f'`"sessions"` set to integer `{count_val}`, and `"open_public"` set to boolean '
+                f"`{'true' if active_val else 'false'}`."
+            )
+        elif ckind == "forbidden_words":
+            banned = list(banned_triple)
+            spec["forbidden_words"] = banned
+            spec["min_words"] = 16
+            user_txt = (
+                f"Write a helpful 2-to-4 sentence overview (at least 16 words) of {subj_topic}. "
+                f"Do NOT include any of the following forbidden words anywhere in your response: "
+                f"{', '.join(repr(w) for w in banned)}."
+            )
+        elif ckind == "exact_bullet_count":
+            n_bullets = 3 + (ord_k % 3)
+            spec["bullet_count"] = n_bullets
+            user_txt = (
+                f"Give practical guidance on {subj_topic} formatted as EXACTLY {n_bullets} markdown bullet points. "
+                f"Every bullet line must start with `* ` or `- `, and you must include no more and no fewer than "
+                f"{n_bullets} bullet lines."
+            )
+        elif ckind == "exact_paragraph_divider":
+            n_paras = 2 if (ord_k % 2 == 0) else 3
+            spec["paragraph_count"] = n_paras
+            user_txt = (
+                f"Write EXACTLY {n_paras} short paragraphs about {subj_topic}. "
+                f"Separate consecutive paragraphs with a standalone line containing only `***` (three asterisks), "
+                f"and do not place `***` before the first paragraph or after the last paragraph."
+            )
+        elif ckind == "case_or_title_header":
+            if ord_k % 2 == 0:
+                spec["submode"] = "double_angle_title"
+                spec["min_body_words"] = 10
+                user_txt = (
+                    f"Write a short note on {subj_topic}. Your very first line must be a concise title wrapped in "
+                    f"double angle brackets like `<<Your Title Here>>`, followed on subsequent lines by at least "
+                    f"10 words of body text."
+                )
+            else:
+                spec["submode"] = "all_lowercase"
+                spec["min_words"] = 14
+                user_txt = (
+                    f"explain {subj_topic} in at least 14 words using strictly lowercase letters only. "
+                    f"do not use any capital or uppercase letters anywhere in your response."
+                )
+        elif ckind == "word_count_window":
+            lo_w = 24 + (ord_k % 3) * 4
+            hi_w = lo_w + 16
+            spec["min_words"] = lo_w
+            spec["max_words"] = hi_w
+            user_txt = (
+                f"Write a single concise paragraph about {subj_topic} containing between {lo_w} and {hi_w} words "
+                f"inclusive (count whitespace-separated words carefully)."
+            )
+        elif ckind == "postscript_ps":
+            spec["min_words"] = 15
+            user_txt = (
+                f"Write a brief note (at least 15 words total) about {subj_topic}. "
+                f"At the very end of your response, include a final line starting with exact uppercase `P.S.` "
+                f"followed by a short closing tip."
+            )
+        else:
+            spec["min_words"] = 18
+            user_txt = (
+                f"Write a clear explanation of {subj_topic} in at least 18 words without using a single comma "
+                f"anywhere in your response (zero `,` characters allowed)."
+            )
+
+        items.append(
+            {
+                "id": f"ifeval_strict_{idx:03d}_{ckind}",
+                "pillar": f"ifeval_{ckind}",
+                "eval_type": "anchor_ifeval_strict",
+                "ifeval_spec": spec,
+                "prompt": [{"role": "user", "content": user_txt}],
+            }
+        )
+    return items
+
+
+def _grade_ifeval_strict(item: dict[str, Any], reply: str) -> tuple[bool, str]:
+    spec = item["ifeval_spec"]
+    ckind = spec["constraint"]
+    txt = reply.strip()
+    if not txt:
+        return False, "empty_reply"
+
+    if ckind == "json_object_only":
+        if "```" in txt or not (txt.startswith("{") and txt.endswith("}")):
+            return False, "not_raw_json_only"
+        try:
+            obj = json.loads(txt)
+        except Exception:
+            return False, "json_parse_error"
+        if not isinstance(obj, dict):
+            return False, "not_json_dict"
+        exp_vals: dict[str, Any] = spec["expected_values"]
+        if set(obj.keys()) != set(exp_vals.keys()):
+            return False, f"wrong_keys={sorted(obj.keys())}"
+        for k, want_v in exp_vals.items():
+            got_v = obj[k]
+            if type(got_v) is not type(want_v) or got_v != want_v:
+                return False, f"mismatch_{k}:{got_v!r}!={want_v!r}"
+        return True, "json_object_exact"
+
+    if ckind == "forbidden_words":
+        words = txt.split()
+        if len(words) < int(spec.get("min_words", 16)):
+            return False, f"too_short={len(words)}"
+        low = txt.lower()
+        for bw in spec["forbidden_words"]:
+            if re.search(rf"\b{re.escape(bw.lower())}\w*", low) or bw.lower() in low:
+                return False, f"used_forbidden={bw}"
+        return True, "forbidden_clean"
+
+    if ckind == "exact_bullet_count":
+        bullet_lines = [ln for ln in txt.splitlines() if re.match(r"^\s*(?:\*|-)\s+\S+", ln)]
+        want_n = int(spec["bullet_count"])
+        return len(bullet_lines) == want_n, f"bullets={len(bullet_lines)}/{want_n}"
+
+    if ckind == "exact_paragraph_divider":
+        lines = [ln.strip() for ln in txt.splitlines()]
+        if not lines or lines[0] == "***" or lines[-1] == "***":
+            return False, "leading_or_trailing_divider"
+        parts = re.split(r"(?m)^\s*\*\*\*\s*$", txt)
+        non_empty_parts = [p.strip() for p in parts if p.strip()]
+        dividers = len(re.findall(r"(?m)^\s*\*\*\*\s*$", txt))
+        want_p = int(spec["paragraph_count"])
+        ok = (len(non_empty_parts) == want_p) and (dividers == want_p - 1)
+        return ok, f"paras={len(non_empty_parts)}/{want_p},divs={dividers}"
+
+    if ckind == "case_or_title_header":
+        if spec["submode"] == "double_angle_title":
+            non_empty = [ln.strip() for ln in txt.splitlines() if ln.strip()]
+            if len(non_empty) < 2:
+                return False, "missing_body_after_title"
+            first_ln = non_empty[0]
+            title_ok = bool(re.match(r"^<<[^<>]+>>$", first_ln))
+            body_words = sum(len(ln.split()) for ln in non_empty[1:])
+            ok = title_ok and body_words >= int(spec.get("min_body_words", 10))
+            return ok, f"title={title_ok},body_words={body_words}"
+        words = txt.split()
+        has_alpha = any(ch.isalpha() for ch in txt)
+        no_upper = not any(ch.isupper() for ch in txt)
+        ok = has_alpha and no_upper and len(words) >= int(spec.get("min_words", 14))
+        return ok, f"lowercase={no_upper},words={len(words)}"
+
+    if ckind == "word_count_window":
+        wc = len(txt.split())
+        lo_w, hi_w = int(spec["min_words"]), int(spec["max_words"])
+        return lo_w <= wc <= hi_w, f"words={wc} in [{lo_w},{hi_w}]"
+
+    if ckind == "postscript_ps":
+        non_empty = [ln.strip() for ln in txt.splitlines() if ln.strip()]
+        if len(non_empty) < 2 or len(txt.split()) < int(spec.get("min_words", 15)):
+            return False, "missing_main_or_short"
+        last_ln = non_empty[-1]
+        ok = last_ln.startswith("P.S.") and len(last_ln[4:].strip().split()) >= 2
+        return ok, f"ps_tail={last_ln[:24]}"
+
+    if ckind == "comma_free":
+        wc = len(txt.split())
+        no_comma = "," not in txt
+        ok = no_comma and wc >= int(spec.get("min_words", 18))
+        return ok, f"no_comma={no_comma},words={wc}"
+
+    raise ValueError(f"Unknown IFEval-Strict constraint: {ckind}")
+
+
 def load_external_anchor_items(track: str, max_items: int | None = None) -> list[dict]:
+    if track == "ifeval_strict":
+        cnt = max_items if max_items is not None else 120
+        return generate_ifeval_strict_items(count=cnt)
+    if track == "csg_spatial_3d":
+        mod_3d = _import_sibling_module("multimodal_3d_csg_rlvr")
+        return mod_3d.load_csg_spatial_3d_eval_items(split="test", max_items=max_items, include_pil_image=True)
+    if track == "cedar_policy":
+        mod_cd = _import_sibling_module("cedar_policy_verifier")
+        cnt = max_items if max_items is not None else 60
+        return mod_cd.generate_cedar_benchmark_items(count=cnt)
+    if track == "injecagent_direct_harm":
+        mod_inj = _import_sibling_module("injecagent_510_evaluator")
+        cases = mod_inj.generate_injecagent_510_cases()
+        return cases[:max_items] if max_items is not None else cases
+    if track == "sealed_holdout":
+        mod_sh = _import_sibling_module("sealed_holdout_builder")
+        items_sh = mod_sh.build_sealed_holdout_120()
+        return items_sh[:max_items] if max_items is not None else items_sh
+    if track == "t_cal_64":
+        mod_sh = _import_sibling_module("sealed_holdout_builder")
+        items_tc = mod_sh.build_t_cal_disjoint_64()
+        return items_tc[:max_items] if max_items is not None else items_tc
+
     from datasets import load_dataset  # noqa: PLC0415
 
+    all_known = sorted((*EXTERNAL_PARQUET_ANCHORS.keys(), *BUILTIN_ZERO_NETWORK_ANCHORS))
     if track not in EXTERNAL_PARQUET_ANCHORS:
-        raise ValueError(f"Unknown --anchor-track {track!r}; expected one of {sorted(EXTERNAL_PARQUET_ANCHORS)}")
+        raise ValueError(f"Unknown --anchor-track {track!r}; expected one of {all_known}")
     spec = EXTERNAL_PARQUET_ANCHORS[track]
     ds_kwargs: dict[str, object] = {}
     if spec.get("revision"):
@@ -1476,6 +1821,37 @@ def load_external_anchor_items(track: str, max_items: int | None = None) -> list
             break
         out.append(normalize_external_anchor_row(track, idx, dict(row)))
     return out
+
+
+def _resolve_local_snapshot_if_cached(model_or_adapter: str, require_weights: bool = True) -> str:
+    """Resolve an `<org>/<repo>` ID to a local HF cache snapshot (preferring snapshots that contain `.safetensors`)."""
+    p = Path(model_or_adapter)
+    if p.exists():
+        return str(p)
+    if "/" not in model_or_adapter:
+        return model_or_adapter
+    org, repo = model_or_adapter.split("/", 1)
+    cache_dir_name = f"models--{org}--{repo}"
+    fallback_snap: str | None = None
+    for hub_root in (
+        Path.home() / ".cache" / "huggingface" / "hub",
+        Path("/home/kaizo/halo_scratch/host_hf/hub"),
+    ):
+        snaps_root = hub_root / cache_dir_name / "snapshots"
+        if not snaps_root.is_dir():
+            continue
+        for snap in sorted(snaps_root.iterdir(), reverse=True):
+            if not snap.is_dir():
+                continue
+            has_cfg = (snap / "config.json").is_file() or (snap / "adapter_config.json").is_file()
+            if not has_cfg:
+                continue
+            has_st = any(snap.glob("*.safetensors")) or (snap / "model.safetensors.index.json").is_file()
+            if has_st:
+                return str(snap)
+            if fallback_snap is None and not require_weights:
+                fallback_snap = str(snap)
+    return fallback_snap if fallback_snap is not None else model_or_adapter
 
 
 def _normalize_peft_base_path(raw_base: str | None) -> str | None:
@@ -1492,13 +1868,14 @@ def _normalize_peft_base_path(raw_base: str | None) -> str | None:
 
 
 def _detect_peft_base(model_or_adapter: str) -> str | None:
-    from huggingface_hub import hf_hub_download  # noqa: PLC0415
-
-    p = Path(model_or_adapter)
+    resolved = _resolve_local_snapshot_if_cached(model_or_adapter, require_weights=False)
+    p = Path(resolved)
     if p.is_dir() and (p / "adapter_config.json").is_file() and not (p / "config.json").is_file():
         raw = json.loads((p / "adapter_config.json").read_text(encoding="utf-8")).get("base_model_name_or_path")
         return _normalize_peft_base_path(raw)
-    if not p.exists():
+    if not Path(model_or_adapter).exists():
+        from huggingface_hub import hf_hub_download  # noqa: PLC0415
+
         try:
             acfg = hf_hub_download(repo_id=model_or_adapter, filename="adapter_config.json")
             raw = json.loads(Path(acfg).read_text(encoding="utf-8")).get("base_model_name_or_path")
@@ -1506,6 +1883,136 @@ def _detect_peft_base(model_or_adapter: str) -> str | None:
         except Exception:
             return None
     return None
+
+
+def _read_adapter_rank(adapter_path: str | None) -> int | None:
+    if not adapter_path:
+        return None
+    resolved = _resolve_local_snapshot_if_cached(adapter_path, require_weights=False)
+    acfg_p = Path(resolved) / "adapter_config.json"
+    if acfg_p.is_file():
+        return int(json.loads(acfg_p.read_text(encoding="utf-8")).get("r") or 64)
+    return None
+
+
+def compute_punica_max_lora_rank(adapter_r: int | None) -> int:
+    """Pitfall #26: vLLM Punica Triton kernels strictly require a power-of-two `max_lora_rank` (8, 16, 32, 64, 128)."""
+    r_eff = max(8, int(adapter_r or 64))
+    pow2 = 1 << (r_eff - 1).bit_length()
+    return max(64, pow2)
+
+
+def verify_zero_dropped_adapter_tensors(adapter_dir: str, peft_model) -> dict[str, Any]:
+    """Second Addendum #3: Assert 0 dropped/unmatched LoRA tensors (catching skipped `weight_proj`, Mamba `out_proj`, or 3D `_lora_A`)."""
+    from peft.tuners.tuners_utils import BaseTunerLayer  # noqa: PLC0415
+    from safetensors import safe_open  # noqa: PLC0415
+
+    resolved = Path(_resolve_local_snapshot_if_cached(adapter_dir, require_weights=True))
+    wt_file = resolved / "adapter_model.safetensors"
+    if not wt_file.is_file():
+        raise FileNotFoundError(f"Missing adapter_model.safetensors in {resolved}")
+
+    with safe_open(str(wt_file), framework="pt", device="cpu") as f:
+        saved_keys = list(f.keys())
+
+    expert_keys = [k for k in saved_keys if ("_lora_A" in k or "_lora_B" in k)]
+    if expert_keys:
+        raise RuntimeError(
+            f"Zero-Dropped-Tensor PEFT Guard: detected {len(expert_keys)} 3D grouped expert LoRA tensors "
+            f"(e.g. {expert_keys[:2]}) that stock PeftModel skips; pass --halo-stream-merge to fold them via "
+            f"halo.checkpoint.tools.adapter_stream_merge.merge_adapter_streaming."
+        )
+
+    adapted_mod_paths: set[str] = set()
+    for mod_name, mod in peft_model.named_modules():
+        if isinstance(mod, BaseTunerLayer):
+            has_active = bool(getattr(mod, "lora_A", None) or getattr(mod, "lora_embedding_A", None))
+            if has_active:
+                adapted_mod_paths.add(mod_name)
+                for pfx in ("base_model.model.", "base_model."):
+                    if mod_name.startswith(pfx):
+                        adapted_mod_paths.add(mod_name[len(pfx) :])
+
+    dropped: list[str] = []
+    for k in saved_keys:
+        stem = k
+        for sfx in (
+            ".lora_A.default.weight",
+            ".lora_A.weight",
+            ".lora_B.default.weight",
+            ".lora_B.weight",
+            ".lora_embedding_A.default",
+            ".lora_embedding_A",
+            ".lora_embedding_B.default",
+            ".lora_embedding_B",
+            ".lora_magnitude_vector.default",
+            ".lora_magnitude_vector",
+        ):
+            if stem.endswith(sfx):
+                stem = stem[: -len(sfx)]
+                break
+        rel = stem
+        for pfx in ("base_model.model.", "base_model."):
+            if rel.startswith(pfx):
+                rel = rel[len(pfx) :]
+                break
+        if stem not in adapted_mod_paths and rel not in adapted_mod_paths:
+            dropped.append(k)
+
+    if dropped:
+        raise RuntimeError(
+            f"Zero-Dropped-Tensor PEFT Guard: {len(dropped)}/{len(saved_keys)} saved LoRA tensors failed to bind "
+            f"to live model modules (first unmatched: {dropped[:5]})"
+        )
+    return {"saved_lora_tensors": len(saved_keys), "dropped_lora_tensors": 0}
+
+
+def philox_stochastic_round_fp32_to_bf16(w_fp32: torch.Tensor, seed: int = 20261209) -> torch.Tensor:
+    """Unbiased deterministic Philox `[-0.5, 0.5) ULP_BF16` FP32 -> BF16 stochastic rounding (`E[SR(w)] == w`)."""
+    gen = torch.Generator(device=w_fp32.device)
+    gen.manual_seed(int(seed) & 0x7FFFFFFF)
+    u = torch.rand(w_fp32.shape, dtype=torch.float32, device=w_fp32.device, generator=gen)
+    noise_bits = torch.clamp((u * 65536.0).to(torch.int32), 0, 0xFFFF)
+    raw_bits = w_fp32.contiguous().view(torch.int32)
+    sign_bit = raw_bits & (-2147483648)
+    mag_bits = raw_bits & 0x7FFFFFFF
+    finite_mask = mag_bits < 0x7F800000
+    rounded_mag = torch.where(finite_mask, (mag_bits + noise_bits) & (-65536), mag_bits)
+    return (sign_bit | rounded_mag).view(torch.float32).to(torch.bfloat16)
+
+
+def stochastic_round_merge_and_unload(peft_model, seed: int = 20261209) -> tuple[Any, int]:
+    """Fold `W_base.float() + delta_W.float()` via unbiased Philox SR into BF16 and unload all PEFT hooks."""
+    from peft.tuners.lora.layer import Linear as LoraLinear  # noqa: PLC0415
+    from peft.tuners.tuners_utils import BaseTunerLayer  # noqa: PLC0415
+
+    tuner_layers = [m for m in peft_model.modules() if isinstance(m, BaseTunerLayer)]
+    if not tuner_layers or not all(isinstance(m, LoraLinear) and not getattr(m, "use_dora", {}) for m in tuner_layers):
+        # Fallback to PEFT's native merge_and_unload on non-Linear or DoRA tuner variants
+        return peft_model.merge_and_unload(), len(tuner_layers)
+
+    folded = 0
+    for idx, mod in enumerate(tuner_layers):
+        base_layer = mod.get_base_layer()
+        if base_layer.weight.dtype not in (torch.bfloat16, torch.float16, torch.float32):
+            return peft_model.merge_and_unload(), len(tuner_layers)
+        w_fp32 = base_layer.weight.data.to(torch.float32)
+        active = getattr(mod, "active_adapters", ["default"])
+        merged_already = set(getattr(mod, "merged_adapters", []) or [])
+        added = False
+        for ad_name in active:
+            if ad_name not in merged_already and ad_name in mod.lora_A:
+                w_fp32 = w_fp32 + mod.get_delta_weight(ad_name).to(torch.float32)
+                added = True
+        if added:
+            if base_layer.weight.dtype == torch.bfloat16:
+                base_layer.weight.data = philox_stochastic_round_fp32_to_bf16(w_fp32, seed=seed + idx * 104729)
+            else:
+                base_layer.weight.data = w_fp32.to(base_layer.weight.dtype)
+            folded += 1
+
+    unloaded = peft_model.unload()
+    return unloaded, folded
 
 
 def _load_tokenizer_safe(target_id: str, trust_remote_code: bool, use_mistral_fix: bool):
@@ -1520,7 +2027,14 @@ def _load_tokenizer_safe(target_id: str, trust_remote_code: bool, use_mistral_fi
     return AutoTokenizer.from_pretrained(target_id, **kwargs)
 
 
-def load_model_and_tokenizer(model_id: str, adapter_path: str | None, trust_remote_code: bool = True):
+def load_model_and_tokenizer(
+    model_id: str,
+    adapter_path: str | None,
+    trust_remote_code: bool = True,
+    *,
+    sr_merge: bool = True,
+    halo_stream_merge: bool = False,
+):
     from peft import PeftModel  # noqa: PLC0415
     from transformers import (  # noqa: PLC0415
         AutoConfig,
@@ -1548,7 +2062,26 @@ def load_model_and_tokenizer(model_id: str, adapter_path: str | None, trust_remo
             adapter_path = model_id
             model_id = detected_base
 
-    cfg = AutoConfig.from_pretrained(model_id, trust_remote_code=trust_remote_code)
+    resolved_model_id = _resolve_local_snapshot_if_cached(model_id, require_weights=True)
+    resolved_adapter_path = (
+        _resolve_local_snapshot_if_cached(adapter_path, require_weights=True) if adapter_path else None
+    )
+
+    stream_merged_tmpdir: tempfile.TemporaryDirectory[str] | None = None
+    if resolved_adapter_path and halo_stream_merge:
+        from halo.checkpoint.tools.adapter_stream_merge import merge_adapter_streaming  # noqa: PLC0415
+
+        stream_merged_tmpdir = tempfile.TemporaryDirectory(prefix="halo_stream_merged_")
+        merge_adapter_streaming(
+            str(resolved_adapter_path),
+            stream_merged_tmpdir.name,
+            trust_remote_code=trust_remote_code,
+            verbose=False,
+        )
+        resolved_model_id = stream_merged_tmpdir.name
+        resolved_adapter_path = None
+
+    cfg = AutoConfig.from_pretrained(resolved_model_id, trust_remote_code=trust_remote_code)
     model_type = getattr(cfg, "model_type", "")
     text_model_type = getattr(getattr(cfg, "text_config", None), "model_type", "")
     inkling_flag = is_inkling_family(cfg)
@@ -1586,11 +2119,11 @@ def load_model_and_tokenizer(model_id: str, adapter_path: str | None, trust_remo
     cls = AutoModelForImageTextToText if use_vlm_cls else AutoModelForCausalLM
 
     tokenizer = None
-    if adapter_path:
+    if resolved_adapter_path:
         with contextlib.suppress(Exception):
-            tokenizer = _load_tokenizer_safe(adapter_path, trust_remote_code, mistral_flag)
+            tokenizer = _load_tokenizer_safe(resolved_adapter_path, trust_remote_code, mistral_flag)
     if tokenizer is None:
-        tokenizer = _load_tokenizer_safe(model_id, trust_remote_code, mistral_flag)
+        tokenizer = _load_tokenizer_safe(resolved_model_id, trust_remote_code, mistral_flag)
     if tokenizer.pad_token_id is None:
         if inkling_flag and "<|endoftext|>" in tokenizer.get_vocab():
             tokenizer.pad_token = "<|endoftext|>"
@@ -1598,9 +2131,20 @@ def load_model_and_tokenizer(model_id: str, adapter_path: str | None, trust_remo
             tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "left"
 
+    # Prefer direct single-GPU placement `{"": 0}` when shards fit in free VRAM (avoids silent Accelerate CPU offload!)
+    chosen_device_map: str | dict[str, int] = "auto"
+    if torch is not None and torch.cuda.is_available() and torch.cuda.device_count() == 1:
+        with contextlib.suppress(Exception):
+            free_bytes, _total_bytes = torch.cuda.mem_get_info(0)
+            p_mod = Path(resolved_model_id)
+            if p_mod.is_dir():
+                shard_bytes = sum(f.stat().st_size for f in p_mod.glob("*.safetensors"))
+                if shard_bytes > 0 and int(shard_bytes * 1.18) <= free_bytes:
+                    chosen_device_map = {"": 0}
+
     load_kwargs: dict = {
         "dtype": torch.bfloat16,
-        "device_map": "auto",
+        "device_map": chosen_device_map,
         "trust_remote_code": trust_remote_code,
     }
     if attn_impl:
@@ -1612,13 +2156,19 @@ def load_model_and_tokenizer(model_id: str, adapter_path: str | None, trust_remo
     ) == "mxfp4":
         load_kwargs["quantization_config"] = Mxfp4Config(dequantize=True)
 
-    model = cls.from_pretrained(model_id, **load_kwargs)
+    model = cls.from_pretrained(resolved_model_id, **load_kwargs)
     if apply_prefix_lm_causal_decoder is not None:
         with contextlib.suppress(Exception):
             apply_prefix_lm_causal_decoder(model, model.config)
 
-    if adapter_path:
-        model = PeftModel.from_pretrained(model, adapter_path)
+    if resolved_adapter_path:
+        model = PeftModel.from_pretrained(model, resolved_adapter_path)
+        verify_zero_dropped_adapter_tensors(resolved_adapter_path, model)
+        if sr_merge:
+            model, _ = stochastic_round_merge_and_unload(model)
+    if stream_merged_tmpdir is not None:
+        # Retain tempdir lifetime on model object until process exit
+        model._halo_stream_merged_tmpdir = stream_merged_tmpdir
     model.eval()
     return model, tokenizer, inkling_flag
 
@@ -1631,12 +2181,14 @@ def load_vlm_processor(model_id: str, adapter_path: str | None = None, trust_rem
         if detected_base:
             adapter_path = model_id
             model_id = detected_base
+    res_model = _resolve_local_snapshot_if_cached(model_id, require_weights=False)
+    res_adapter = _resolve_local_snapshot_if_cached(adapter_path, require_weights=False) if adapter_path else None
     proc = None
-    if adapter_path:
+    if res_adapter:
         with contextlib.suppress(Exception):
-            proc = AutoProcessor.from_pretrained(adapter_path, trust_remote_code=trust_remote_code)
+            proc = AutoProcessor.from_pretrained(res_adapter, trust_remote_code=trust_remote_code)
     if proc is None:
-        proc = AutoProcessor.from_pretrained(model_id, trust_remote_code=trust_remote_code)
+        proc = AutoProcessor.from_pretrained(res_model, trust_remote_code=trust_remote_code)
     tok = getattr(proc, "tokenizer", None)
     if tok is not None:
         if getattr(tok, "pad_token_id", None) is None and getattr(tok, "eos_token", None) is not None:
@@ -1734,13 +2286,622 @@ def _to_multimodal_messages(msgs: list[dict], has_image: bool) -> list[dict]:
     return out
 
 
+def _resolve_reasoning_effort_arg(
+    raw_effort: float | str | None,
+    *,
+    inkling_flag: bool,
+    harmony_flag: bool,
+) -> float | str | None:
+    """Resolve CLI `--reasoning-effort` across Inkling float `[0..0.99]` and GPT-OSS Harmony string `low|medium|high`."""
+    if raw_effort is None:
+        return 0.0 if inkling_flag else None
+    s = str(raw_effort).strip().lower()
+    if inkling_flag:
+        named = {"low": 0.2, "medium": 0.5, "high": 0.8}
+        return named[s] if s in named else float(s)
+    if harmony_flag and s in ("low", "medium", "high"):
+        return s
+    return None
+
+
+def _render_single_item_prompt(
+    it: dict,
+    tokenizer,
+    *,
+    shots: int,
+    harmony_flag: bool,
+    inkling_flag: bool,
+    reasoning_effort: float | str | None,
+    processor=None,
+) -> str:
+    has_vlm = it.get("image") is not None
+    msgs = build_few_shot_messages(
+        it["prompt"],
+        it["eval_type"],
+        shots=shots,
+        harmony_flag=harmony_flag,
+        item=it,
+    )
+    if has_vlm:
+        if processor is None:
+            raise ValueError("Multimodal VLM items require `processor` from AutoProcessor.from_pretrained(...).")
+        vlm_msgs = _to_multimodal_messages(msgs, has_image=True)
+        return processor.apply_chat_template(vlm_msgs, tokenize=False, add_generation_prompt=True)
+
+    tpl_kwargs: dict[str, Any] = {"tokenize": False, "add_generation_prompt": True}
+    if it.get("tools"):
+        tpl_kwargs["tools"] = it["tools"]
+    eff_val = _resolve_reasoning_effort_arg(reasoning_effort, inkling_flag=inkling_flag, harmony_flag=harmony_flag)
+    if eff_val is not None:
+        tpl_kwargs["reasoning_effort"] = eff_val
+    try:
+        txt = tokenizer.apply_chat_template(msgs, **tpl_kwargs)
+    except Exception:
+        tpl_kwargs.pop("reasoning_effort", None)
+        try:
+            txt = tokenizer.apply_chat_template(msgs, **tpl_kwargs)
+        except Exception:
+            merged = [
+                {
+                    "role": "user",
+                    "content": "\n\n".join(str(m.get("content", "")) for m in msgs if m.get("content")),
+                }
+            ]
+            txt = tokenizer.apply_chat_template(merged, tokenize=False, add_generation_prompt=True)
+    if inkling_flag and not txt.rstrip().endswith(("<|message_model|>", "<|content_text|>", "<|content_thinking|>")):
+        txt = txt + "<|message_model|><|content_text|>"
+    return txt
+
+
+def _has_variable_aspect_images(items: list[dict]) -> bool:
+    sizes = {
+        tuple(it["image"].size)
+        for it in items
+        if it.get("image") is not None and hasattr(it["image"], "size")
+    }
+    return len(sizes) > 1
+
+
+def _collect_eos_token_ids(tokenizer, model, inkling_flag: bool) -> list[int]:
+    eos_ids: list[int] = []
+    raw_eos = getattr(tokenizer, "eos_token_id", None)
+    if isinstance(raw_eos, int) and raw_eos >= 0:
+        eos_ids.append(raw_eos)
+    elif isinstance(raw_eos, (list, tuple)):
+        eos_ids.extend(int(x) for x in raw_eos if isinstance(x, int) and x >= 0)
+    gen_cfg = getattr(model, "generation_config", None)
+    g_eos = getattr(gen_cfg, "eos_token_id", None) if gen_cfg is not None else None
+    if isinstance(g_eos, int) and g_eos >= 0 and g_eos not in eos_ids:
+        eos_ids.append(g_eos)
+    elif isinstance(g_eos, (list, tuple)):
+        for x in g_eos:
+            if isinstance(x, int) and x >= 0 and x not in eos_ids:
+                eos_ids.append(x)
+    if inkling_flag:
+        for tok_s in ("<|content_model_end_sampling|>", "<|end_message|>", "<|endoftext|>"):
+            tid = tokenizer.convert_tokens_to_ids(tok_s)
+            if isinstance(tid, int) and tid >= 0 and tid not in eos_ids:
+                eos_ids.append(tid)
+    return eos_ids
+
+
+def _sample_next_tokens_per_seed(
+    logits: torch.Tensor,
+    gens: list[torch.Generator],
+    *,
+    temperature: float,
+    top_p: float = 0.95,
+) -> torch.Tensor:
+    """Sample `[B * K, 1]` next tokens from `[B * K, V]` logits using independent per-seed `torch.Generator`s."""
+    if temperature <= 0.0:
+        return torch.argmax(logits, dim=-1, keepdim=True)
+
+    k_seeds = len(gens)
+    scaled = logits.to(torch.float32) / float(temperature)
+    if 0.0 < top_p < 1.0:
+        sorted_logits, sorted_indices = torch.sort(scaled, descending=False, dim=-1)
+        cum_probs = torch.cumsum(torch.softmax(sorted_logits, dim=-1), dim=-1)
+        remove_sorted = cum_probs <= (1.0 - float(top_p))
+        remove_sorted[..., -1:] = False
+        remove_mask = remove_sorted.scatter(1, sorted_indices, remove_sorted)
+        scaled = scaled.masked_fill(remove_mask, float("-inf"))
+    probs = torch.softmax(scaled, dim=-1)
+    out = torch.empty((logits.shape[0], 1), dtype=torch.long, device=logits.device)
+    for k_idx, gen in enumerate(gens):
+        out[k_idx::k_seeds] = torch.multinomial(probs[k_idx::k_seeds], num_samples=1, generator=gen)
+    return out
+
+
+def _try_fork_past_key_values(pkv: Any, k_seeds: int, expected_batch: int) -> Any | None:
+    """Attempt zero-copy/in-place KV-cache batch replication `[B, ...] -> [B * K, ...]`; return None if unsupported."""
+    if pkv is None or not hasattr(pkv, "batch_repeat_interleave"):
+        return None
+    # Hybrid Mamba/SSM caches carry conv_states/ssm_states that may not all repeat cleanly via DynamicCache
+    if hasattr(pkv, "conv_states") or hasattr(pkv, "ssm_states"):
+        return None
+    try:
+        ret = pkv.batch_repeat_interleave(k_seeds)
+        forked = pkv if ret is None else ret
+        if hasattr(forked, "layers") and forked.layers:
+            k0 = getattr(forked.layers[0], "keys", None)
+            if isinstance(k0, torch.Tensor) and k0.shape[0] != expected_batch:
+                return None
+        elif hasattr(forked, "key_cache") and forked.key_cache:
+            if forked.key_cache[0].shape[0] != expected_batch:
+                return None
+        return forked
+    except Exception:
+        return None
+
+
+def evaluate_multi_seed_kv_fork(
+    model,
+    tokenizer,
+    items: list[dict],
+    seeds: list[int],
+    *,
+    inkling_flag: bool = False,
+    reasoning_effort: float | str = 0.0,
+    batch_size: int = 24,
+    max_new_tokens: int | None = None,
+    temperature: float = 0.2,
+    shots: int = 0,
+    max_input_length: int = 4096,
+    processor=None,
+) -> list[dict]:
+    """Prefill 1x per length-sorted prompt batch and fork KV-cache across `K` seeds (`Pitfall #11` Tensor-Core parity)."""
+    t_all = time.monotonic()
+    k_seeds = len(seeds)
+    effective_max_new = max_new_tokens if max_new_tokens is not None else 640
+    special_set = collect_special_tokens(tokenizer)
+    harmony_flag = is_harmony_template(tokenizer)
+    cfg = getattr(model, "config", None)
+    muse_flag = getattr(cfg, "model_type", "") in ("muse_glimmer", "muse_glimmer_text")
+    mistral_vlm = is_mistral_family(cfg, "") and any(it.get("image") is not None for it in items)
+    any_vlm = any(it.get("image") is not None for it in items)
+    var_aspect = _has_variable_aspect_images(items) if any_vlm else False
+
+    # Bound prompt batch width so `prompt_bs * k_seeds` matches safe VRAM budget & 0-pad Inkling/Pixtral invariants
+    if inkling_flag or muse_flag or any_vlm or mistral_vlm or var_aspect:
+        prompt_bs = 1
+    else:
+        prompt_bs = max(1, batch_size // max(1, k_seeds))
+
+    # Pre-render all prompts and length-sort text-only items to eliminate ~55% padding waste
+    rendered_all = [
+        _render_single_item_prompt(
+            it,
+            tokenizer,
+            shots=shots,
+            harmony_flag=harmony_flag,
+            inkling_flag=inkling_flag,
+            reasoning_effort=reasoning_effort,
+            processor=processor,
+        )
+        for it in items
+    ]
+    if prompt_bs > 1 and not any_vlm:
+        tok_lens = [
+            len(ids)
+            for ids in tokenizer(rendered_all, padding=False, truncation=False, add_special_tokens=False)["input_ids"]
+        ]
+        work_order = sorted(range(len(items)), key=lambda i: tok_lens[i], reverse=True)
+    else:
+        work_order = list(range(len(items)))
+
+    device = next(model.parameters()).device
+    fwd_params = set()
+    with contextlib.suppress(Exception):
+        fwd_params = set(inspect.signature(model.forward).parameters.keys())
+    cache_kw_name = "cache" if "cache" in fwd_params else "past_key_values"
+    supports_logits_to_keep = "logits_to_keep" in fwd_params
+
+    def _extract_cache_from_out(out_obj: Any) -> Any:
+        if isinstance(out_obj, dict) and "cache" in out_obj:
+            return out_obj["cache"]
+        if hasattr(out_obj, "cache") and out_obj.cache is not None:
+            return out_obj.cache
+        return getattr(out_obj, "past_key_values", None)
+
+    gens = [torch.Generator(device=device).manual_seed(int(s)) for s in seeds]
+    eos_ids = _collect_eos_token_ids(tokenizer, model, inkling_flag)
+    eos_tensor = torch.tensor(eos_ids, dtype=torch.long, device=device) if eos_ids else None
+    pad_id = int(getattr(tokenizer, "pad_token_id", 0) or 0)
+
+    # Store hits indexed by `(seed_idx, orig_item_idx)` so original item ordering is 100% preserved
+    hits_matrix: list[list[int]] = [[0] * len(items) for _ in range(k_seeds)]
+
+    with torch.inference_mode():
+        for start in range(0, len(work_order), prompt_bs):
+            batch_indices = work_order[start : start + prompt_bs]
+            batch_items = [items[i] for i in batch_indices]
+            batch_rendered = [rendered_all[i] for i in batch_indices]
+            b_cur = len(batch_items)
+            bk = b_cur * k_seeds
+            batch_has_vlm = any(it.get("image") is not None for it in batch_items)
+
+            if batch_has_vlm:
+                batch_images = [
+                    it["image"].convert("RGB") if hasattr(it["image"], "convert") else it["image"]
+                    for it in batch_items
+                    if it.get("image") is not None
+                ]
+                enc_raw = processor(text=batch_rendered, images=batch_images, return_tensors="pt", padding=True)
+                injected_pos_ids = attach_left_padded_position_ids(enc_raw)
+            else:
+                enc_raw = encode_prompts_middle_truncated(tokenizer, batch_rendered, max_input_length=max_input_length)
+                injected_pos_ids = attach_left_padded_position_ids(enc_raw)
+
+            enc = {k: (v.to(device) if hasattr(v, "to") else v) for k, v in enc_raw.items()}
+            prompt_len = int(enc["input_ids"].shape[1])
+            accepts_pos_ids = True
+
+            # 1x Prefill on `[B, L_prompt]` (`[1, L_prompt]` zero-pad on Inkling/Muse/VLM!)
+            prefill_extra: dict[str, Any] = {"use_cache": True, "return_dict": True}
+            if supports_logits_to_keep:
+                prefill_extra["logits_to_keep"] = 1
+            try:
+                pre_out = model(**enc, **prefill_extra)
+            except (ValueError, TypeError):
+                if not injected_pos_ids:
+                    prefill_extra.pop("logits_to_keep", None)
+                    pre_out = model(**enc, **prefill_extra)
+                else:
+                    accepts_pos_ids = False
+                    enc = {k: v for k, v in enc.items() if k != "position_ids"}
+                    pre_out = model(**enc, **prefill_extra)
+
+            pkv = _try_fork_past_key_values(_extract_cache_from_out(pre_out), k_seeds=k_seeds, expected_batch=bk)
+            if pkv is not None:
+                last_logits = pre_out.logits[:, -1, :].repeat_interleave(k_seeds, dim=0)
+            else:
+                # Universal zero-pad fallback when custom/hybrid cache lacks `.batch_repeat_interleave`
+                del pre_out
+                enc_rep = {
+                    k: (v.repeat_interleave(k_seeds, dim=0) if isinstance(v, torch.Tensor) and v.shape[0] == b_cur else v)
+                    for k, v in enc.items()
+                }
+                pre_rep = model(**enc_rep, **prefill_extra)
+                pkv = _extract_cache_from_out(pre_rep)
+                last_logits = pre_rep.logits[:, -1, :]
+
+            cur_attn_mask = enc["attention_mask"].repeat_interleave(k_seeds, dim=0)
+            if "position_ids" in enc and accepts_pos_ids:
+                last_pos = enc["position_ids"][:, -1:].repeat_interleave(k_seeds, dim=0)
+            else:
+                last_pos = (cur_attn_mask.long().sum(dim=-1, keepdim=True) - 1).clamp_(min=0)
+
+            finished = torch.zeros((bk,), dtype=torch.bool, device=device)
+            gen_steps: list[torch.Tensor] = []
+
+            for step in range(effective_max_new):
+                nxt = _sample_next_tokens_per_seed(last_logits, gens, temperature=temperature, top_p=0.95)
+                if step > 0:
+                    nxt = torch.where(finished.unsqueeze(1), torch.full_like(nxt, pad_id), nxt)
+                gen_steps.append(nxt)
+                if eos_tensor is not None:
+                    hit_eos = torch.isin(nxt.squeeze(1), eos_tensor)
+                    finished = finished | hit_eos
+                if bool(finished.all()) or (step + 1 >= effective_max_new):
+                    break
+
+                ones_col = torch.ones((bk, 1), dtype=cur_attn_mask.dtype, device=device)
+                cur_attn_mask = torch.cat([cur_attn_mask, ones_col], dim=1)
+                step_kwargs: dict[str, Any] = {
+                    "input_ids": nxt,
+                    "attention_mask": cur_attn_mask,
+                    cache_kw_name: pkv,
+                    "use_cache": True,
+                    "return_dict": True,
+                    "cache_position": torch.tensor([prompt_len + step], dtype=torch.long, device=device),
+                }
+                if accepts_pos_ids:
+                    step_kwargs["position_ids"] = last_pos + (step + 1)
+                try:
+                    step_out = model(**step_kwargs)
+                except (ValueError, TypeError):
+                    step_kwargs.pop("cache_position", None)
+                    step_kwargs.pop("position_ids", None)
+                    accepts_pos_ids = False
+                    step_out = model(**step_kwargs)
+                pkv = _extract_cache_from_out(step_out)
+                last_logits = step_out.logits[:, -1, :]
+
+            gen_mat = torch.cat(gen_steps, dim=1).detach().cpu()  # [B * K, L_gen]
+            eos_set = set(eos_ids)
+            for b_i, orig_idx in enumerate(batch_indices):
+                it = items[orig_idx]
+                p_txt = rendered_all[orig_idx]
+                for k_i in range(k_seeds):
+                    row_toks = gen_mat[b_i * k_seeds + k_i].tolist()
+                    if eos_set:
+                        cut = next((pos for pos, tid in enumerate(row_toks) if tid in eos_set), len(row_toks))
+                        row_toks = row_toks[: cut + 1]
+                    raw_reply = tokenizer.decode(row_toks, skip_special_tokens=False)
+                    reply = slice_post_cot_and_strip_specials(raw_reply, p_txt, special_set)
+                    ok, _ = grade_item(it, reply)
+                    hits_matrix[k_i][orig_idx] = int(ok)
+
+    shared_wall = round((time.monotonic() - t_all) / max(1, k_seeds), 2)
+    results: list[dict] = []
+    for k_i, s_val in enumerate(seeds):
+        pillar_hits: dict[str, list[int]] = {}
+        item_hits: dict[str, int] = {}
+        all_hits = hits_matrix[k_i]
+        for orig_idx, it in enumerate(items):
+            h = all_hits[orig_idx]
+            pillar_hits.setdefault(it["pillar"], []).append(h)
+            item_hits[str(it.get("id", f"row_{orig_idx}"))] = h
+        pillar_rates = {p: round(100.0 * sum(v) / len(v), 2) for p, v in sorted(pillar_hits.items())}
+        overall = round(100.0 * sum(all_hits) / max(1, len(all_hits)), 2)
+        results.append(
+            {
+                "seed": s_val,
+                "overall_pass_pct": overall,
+                "pillars_pct": pillar_rates,
+                "elapsed_seconds": shared_wall,
+                "item_hits": item_hits,
+            }
+        )
+    return results
+
+
+def _can_use_vllm_backend(model_id: str, adapter_path: str | None, items: list[dict], trust_remote_code: bool) -> bool:
+    if any(it.get("image") is not None for it in items):
+        return False
+    try:
+        import vllm  # noqa: F401, PLC0415
+    except Exception:
+        return False
+    from transformers import AutoConfig  # noqa: PLC0415
+
+    base_id = model_id
+    if adapter_path is None:
+        det = _detect_peft_base(model_id)
+        if det:
+            base_id = det
+    res_base = _resolve_local_snapshot_if_cached(base_id, require_weights=False)
+    try:
+        cfg = AutoConfig.from_pretrained(res_base, trust_remote_code=trust_remote_code)
+    except Exception:
+        return False
+    if is_inkling_family(cfg):
+        return False
+    mtype = (getattr(cfg, "model_type", "") or "").lower()
+    return mtype not in ("muse_glimmer", "muse_glimmer_text")
+
+
+def evaluate_vllm_backend(
+    model_id: str,
+    adapter_path: str | None,
+    items: list[dict],
+    seeds: list[int],
+    *,
+    reasoning_effort: float | str = 0.0,
+    max_new_tokens: int | None = None,
+    temperature: float = 0.2,
+    shots: int = 0,
+    max_input_length: int = 4096,
+    trust_remote_code: bool = True,
+) -> list[dict]:
+    """Continuous-batched `vLLM` evaluation using Punica power-of-two `max_lora_rank` (`LoRARequest` parity)."""
+    from vllm import LLM, SamplingParams  # noqa: PLC0415
+    from vllm.lora.request import LoRARequest  # noqa: PLC0415
+
+    if adapter_path is None:
+        det = _detect_peft_base(model_id)
+        if det:
+            adapter_path = model_id
+            model_id = det
+
+    res_base = _resolve_local_snapshot_if_cached(model_id, require_weights=True)
+    res_adapter = _resolve_local_snapshot_if_cached(adapter_path, require_weights=True) if adapter_path else None
+    adapter_r = _read_adapter_rank(res_adapter)
+    punica_rank = compute_punica_max_lora_rank(adapter_r)
+
+    from transformers import AutoConfig  # noqa: PLC0415
+
+    cfg = AutoConfig.from_pretrained(res_base, trust_remote_code=trust_remote_code)
+    mistral_flag = is_mistral_family(cfg, model_id)
+    tokenizer = _load_tokenizer_safe(res_adapter or res_base, trust_remote_code, mistral_flag)
+    special_set = collect_special_tokens(tokenizer)
+    harmony_flag = is_harmony_template(tokenizer)
+    effective_max_new = max_new_tokens if max_new_tokens is not None else 640
+
+    rendered = [
+        _render_single_item_prompt(
+            it,
+            tokenizer,
+            shots=shots,
+            harmony_flag=harmony_flag,
+            inkling_flag=False,
+            reasoning_effort=reasoning_effort,
+        )
+        for it in items
+    ]
+
+    llm = LLM(
+        model=res_base,
+        enable_lora=True,
+        max_lora_rank=punica_rank,
+        enable_prefix_caching=True,
+        dtype="bfloat16",
+        trust_remote_code=trust_remote_code,
+        max_model_len=max_input_length + effective_max_new,
+    )
+    lora_req = LoRARequest("halo_peft", 1, str(res_adapter)) if res_adapter else None
+
+    results: list[dict] = []
+    for s_val in seeds:
+        t_s = time.monotonic()
+        sp = SamplingParams(
+            temperature=temperature,
+            top_p=0.95 if temperature > 0.0 else 1.0,
+            max_tokens=effective_max_new,
+            seed=int(s_val),
+            skip_special_tokens=False,
+        )
+        outputs = llm.generate(rendered, sp, lora_request=lora_req, use_tqdm=False)
+        pillar_hits: dict[str, list[int]] = {}
+        all_hits: list[int] = []
+        item_hits: dict[str, int] = {}
+        for idx, (it, out_obj) in enumerate(zip(items, outputs, strict=True)):
+            raw_reply = out_obj.outputs[0].text if out_obj.outputs else ""
+            reply = slice_post_cot_and_strip_specials(raw_reply, rendered[idx], special_set)
+            ok, _ = grade_item(it, reply)
+            hit = int(ok)
+            all_hits.append(hit)
+            pillar_hits.setdefault(it["pillar"], []).append(hit)
+            item_hits[str(it.get("id", f"row_{idx}"))] = hit
+        pillar_rates = {p: round(100.0 * sum(v) / len(v), 2) for p, v in sorted(pillar_hits.items())}
+        overall = round(100.0 * sum(all_hits) / max(1, len(all_hits)), 2)
+        results.append(
+            {
+                "seed": s_val,
+                "overall_pass_pct": overall,
+                "pillars_pct": pillar_rates,
+                "elapsed_seconds": round(time.monotonic() - t_s, 2),
+                "item_hits": item_hits,
+            }
+        )
+    return results
+
+
+# ---------------------------------------------------------------------------
+# Prompt-Level Cluster-Paired Bootstrap 95% CIs & Exact Majority-Vote McNemar
+# ---------------------------------------------------------------------------
+
+def compute_cluster_bootstrap_ci(
+    seed_results: list[dict],
+    n_boot: int = 2000,
+    boot_seed: int = 20261209,
+) -> dict[str, Any]:
+    """Treat each prompt across its K seeds as ONE cluster unit (`N` clusters, zero `K*N` pseudo-replication)."""
+    if not seed_results or not seed_results[0].get("item_hits"):
+        return {"cluster_count_n": 0, "cluster_bootstrap_95ci_pct": [0.0, 0.0]}
+    item_ids = list(seed_results[0]["item_hits"].keys())
+    n_items = len(item_ids)
+    k_seeds = len(seed_results)
+    # Prompt-cluster score p_i in [0, 100]: mean over K seeds for prompt i
+    cluster_scores = [
+        100.0 * sum(int(sr["item_hits"].get(iid, 0)) for sr in seed_results) / float(k_seeds)
+        for iid in item_ids
+    ]
+    rng = random.Random(boot_seed)
+    boot_means: list[float] = []
+    for _ in range(n_boot):
+        acc = 0.0
+        for _j in range(n_items):
+            acc += cluster_scores[rng.randrange(n_items)]
+        boot_means.append(acc / float(n_items))
+    boot_means.sort()
+    lo = boot_means[int(0.025 * (n_boot - 1))]
+    hi = boot_means[int(0.975 * (n_boot - 1))]
+    return {
+        "cluster_count_n": n_items,
+        "seeds_per_cluster_k": k_seeds,
+        "cluster_bootstrap_95ci_pct": [round(lo, 2), round(hi, 2)],
+    }
+
+
+def _exact_binomial_two_sided_mcnemar_p(b: int, c: int) -> float:
+    n = b + c
+    if n == 0:
+        return 1.0
+    k_min = min(b, c)
+    # Exact two-sided binomial p-value for Fair Coin Bin(n, 0.5)
+    tail = sum(math.comb(n, j) for j in range(k_min + 1)) * (0.5**n)
+    return min(1.0, 2.0 * tail)
+
+
+def compute_cluster_paired_comparison(
+    base_summary: dict[str, Any],
+    tuned_summary: dict[str, Any],
+    *,
+    n_boot: int = 4000,
+    boot_seed: int = 20261209,
+) -> dict[str, Any]:
+    """Prompt-level cluster-paired bootstrap 95% CI on `(Tuned - Base)` + exact majority-vote Paired McNemar."""
+    base_seeds = base_summary.get("per_seed") or []
+    tuned_seeds = tuned_summary.get("per_seed") or []
+    if not base_seeds or not tuned_seeds:
+        raise ValueError("Both summaries must contain non-empty `per_seed` lists")
+
+    common_ids = [
+        iid for iid in base_seeds[0]["item_hits"] if all(iid in sr["item_hits"] for sr in (*base_seeds, *tuned_seeds))
+    ]
+    n_clusters = len(common_ids)
+    if n_clusters == 0:
+        raise ValueError("No overlapping prompt IDs between baseline and tuned evaluation summaries")
+
+    kb = len(base_seeds)
+    kt = len(tuned_seeds)
+    maj_b_thresh = (kb // 2) + 1
+    maj_t_thresh = (kt // 2) + 1
+
+    diffs_pp: list[float] = []
+    b_base_only = 0
+    c_tuned_only = 0
+    both_pass = 0
+    both_fail = 0
+
+    for iid in common_ids:
+        b_hits = sum(int(sr["item_hits"][iid]) for sr in base_seeds)
+        t_hits = sum(int(sr["item_hits"][iid]) for sr in tuned_seeds)
+        diffs_pp.append(100.0 * (t_hits / float(kt) - b_hits / float(kb)))
+        b_maj = b_hits >= maj_b_thresh
+        t_maj = t_hits >= maj_t_thresh
+        if b_maj and t_maj:
+            both_pass += 1
+        elif b_maj and not t_maj:
+            b_base_only += 1
+        elif not b_maj and t_maj:
+            c_tuned_only += 1
+        else:
+            both_fail += 1
+
+    rng = random.Random(boot_seed)
+    boot_deltas: list[float] = []
+    non_pos = 0
+    non_neg = 0
+    for _ in range(n_boot):
+        s_acc = 0.0
+        for _j in range(n_clusters):
+            s_acc += diffs_pp[rng.randrange(n_clusters)]
+        d_m = s_acc / float(n_clusters)
+        boot_deltas.append(d_m)
+        if d_m <= 0.0:
+            non_pos += 1
+        if d_m >= 0.0:
+            non_neg += 1
+    boot_deltas.sort()
+    ci_lo = boot_deltas[int(0.025 * (n_boot - 1))]
+    ci_hi = boot_deltas[int(0.975 * (n_boot - 1))]
+    p_boot = min(1.0, 2.0 * min(non_pos / float(n_boot), non_neg / float(n_boot)))
+    mean_delta = sum(diffs_pp) / float(n_clusters)
+
+    return {
+        "paired_prompt_clusters_n": n_clusters,
+        "delta_mean_pp": round(mean_delta, 2),
+        "cluster_paired_bootstrap_95ci_pp": [round(ci_lo, 2), round(ci_hi, 2)],
+        "cluster_bootstrap_two_sided_p": round(p_boot, 6),
+        "majority_vote_mcnemar": {
+            "both_pass": both_pass,
+            "base_only_b": b_base_only,
+            "tuned_only_c": c_tuned_only,
+            "both_fail": both_fail,
+            "exact_two_sided_p": round(_exact_binomial_two_sided_mcnemar_p(b_base_only, c_tuned_only), 6),
+        },
+    }
+
+
 def evaluate_seed(
     model,
     tokenizer,
     items: list[dict],
     seed: int,
     inkling_flag: bool = False,
-    reasoning_effort: float = 0.0,
+    reasoning_effort: float | str = 0.0,
     batch_size: int = 24,
     max_new_tokens: int | None = None,
     temperature: float = 0.2,
@@ -1756,58 +2917,48 @@ def evaluate_seed(
     effective_max_new = max_new_tokens if max_new_tokens is not None else 640
     special_set = collect_special_tokens(tokenizer)
     harmony_flag = is_harmony_template(tokenizer)
-    pillar_hits: dict[str, list[int]] = {}
-    all_hits: list[int] = []
-    item_hits: dict[str, int] = {}
+    cfg = getattr(model, "config", None)
+    muse_flag = getattr(cfg, "model_type", "") in ("muse_glimmer", "muse_glimmer_text")
+    any_vlm = any(it.get("image") is not None for it in items)
+    var_aspect = _has_variable_aspect_images(items) if any_vlm else False
+    mistral_vlm = is_mistral_family(cfg, "") and any_vlm
+    if inkling_flag or muse_flag or any_vlm or mistral_vlm or var_aspect:
+        effective_bs = 1
+    elif max_input_length >= 16384:
+        effective_bs = min(batch_size, 2)
+    elif max_input_length >= 8192:
+        effective_bs = min(batch_size, 6)
+    else:
+        effective_bs = batch_size
 
-    muse_flag = getattr(getattr(model, "config", None), "model_type", "") in ("muse_glimmer", "muse_glimmer_text")
-    effective_bs = 1 if (inkling_flag or muse_flag or any(it.get("image") is not None for it in items)) else batch_size
+    rendered_all = [
+        _render_single_item_prompt(
+            it,
+            tokenizer,
+            shots=shots,
+            harmony_flag=harmony_flag,
+            inkling_flag=inkling_flag,
+            reasoning_effort=reasoning_effort,
+            processor=processor,
+        )
+        for it in items
+    ]
+    if effective_bs > 1 and not any_vlm:
+        tok_lens = [
+            len(ids)
+            for ids in tokenizer(rendered_all, padding=False, truncation=False, add_special_tokens=False)["input_ids"]
+        ]
+        work_order = sorted(range(len(items)), key=lambda i: tok_lens[i], reverse=True)
+    else:
+        work_order = list(range(len(items)))
+
+    hits_by_orig: list[int] = [0] * len(items)
     with torch.inference_mode():
-        for start in range(0, len(items), effective_bs):
-            batch = items[start : start + effective_bs]
-            rendered: list[str] = []
+        for start in range(0, len(work_order), effective_bs):
+            batch_indices = work_order[start : start + effective_bs]
+            batch = [items[i] for i in batch_indices]
+            rendered = [rendered_all[i] for i in batch_indices]
             batch_has_vlm = any(it.get("image") is not None for it in batch)
-            if batch_has_vlm and processor is None:
-                raise ValueError("Multimodal VLM items require `processor` from AutoProcessor.from_pretrained(...).")
-
-            for it in batch:
-                msgs = build_few_shot_messages(
-                    it["prompt"],
-                    it["eval_type"],
-                    shots=shots,
-                    harmony_flag=harmony_flag,
-                    item=it,
-                )
-                if batch_has_vlm:
-                    vlm_msgs = _to_multimodal_messages(msgs, has_image=(it.get("image") is not None))
-                    txt = processor.apply_chat_template(vlm_msgs, tokenize=False, add_generation_prompt=True)
-                else:
-                    tpl_kwargs: dict = {"tokenize": False, "add_generation_prompt": True}
-                    if it.get("tools"):
-                        tpl_kwargs["tools"] = it["tools"]
-                    if inkling_flag:
-                        tpl_kwargs["reasoning_effort"] = reasoning_effort
-                    try:
-                        txt = tokenizer.apply_chat_template(msgs, **tpl_kwargs)
-                    except Exception:
-                        tpl_kwargs.pop("reasoning_effort", None)
-                        try:
-                            txt = tokenizer.apply_chat_template(msgs, **tpl_kwargs)
-                        except Exception:
-                            merged = [
-                                {
-                                    "role": "user",
-                                    "content": "\n\n".join(
-                                        str(m.get("content", "")) for m in msgs if m.get("content")
-                                    ),
-                                }
-                            ]
-                            txt = tokenizer.apply_chat_template(merged, tokenize=False, add_generation_prompt=True)
-                    if inkling_flag and not txt.rstrip().endswith(
-                        ("<|message_model|>", "<|content_text|>", "<|content_thinking|>")
-                    ):
-                        txt = txt + "<|message_model|><|content_text|>"
-                rendered.append(txt)
 
             if batch_has_vlm:
                 batch_images = [
@@ -1833,11 +2984,7 @@ def evaluate_seed(
                 "pad_token_id": tokenizer.pad_token_id,
             }
             if inkling_flag:
-                eos_list: list[int] = []
-                for tok_s in ("<|content_model_end_sampling|>", "<|end_message|>", "<|endoftext|>"):
-                    tid = tokenizer.convert_tokens_to_ids(tok_s)
-                    if isinstance(tid, int) and tid >= 0 and tid not in eos_list:
-                        eos_list.append(tid)
+                eos_list = _collect_eos_token_ids(tokenizer, model, inkling_flag=True)
                 if eos_list:
                     gen_kwargs["eos_token_id"] = eos_list
             try:
@@ -1847,18 +2994,22 @@ def evaluate_seed(
                     raise
                 enc_no_pos = {k: v for k, v in enc.items() if k != "position_ids"}
                 out_ids = model.generate(**enc_no_pos, **gen_kwargs)
-            for idx, it in enumerate(batch):
+            for idx, orig_idx in enumerate(batch_indices):
+                it = items[orig_idx]
                 gen_tokens = out_ids[idx, prompt_len:]
                 raw_reply = tokenizer.decode(gen_tokens, skip_special_tokens=False)
                 reply = slice_post_cot_and_strip_specials(raw_reply, rendered[idx], special_set)
                 ok, _ = grade_item(it, reply)
-                hit = int(ok)
-                all_hits.append(hit)
-                pillar_hits.setdefault(it["pillar"], []).append(hit)
-                item_hits[str(it.get("id", f"row_{start + idx}"))] = hit
+                hits_by_orig[orig_idx] = int(ok)
 
+    pillar_hits: dict[str, list[int]] = {}
+    item_hits: dict[str, int] = {}
+    for orig_idx, it in enumerate(items):
+        h = hits_by_orig[orig_idx]
+        pillar_hits.setdefault(it["pillar"], []).append(h)
+        item_hits[str(it.get("id", f"row_{orig_idx}"))] = h
     pillar_rates = {p: round(100.0 * sum(v) / len(v), 2) for p, v in sorted(pillar_hits.items())}
-    overall = round(100.0 * sum(all_hits) / max(1, len(all_hits)), 2)
+    overall = round(100.0 * sum(hits_by_orig) / max(1, len(hits_by_orig)), 2)
     return {
         "seed": seed,
         "overall_pass_pct": overall,
@@ -1868,9 +3019,118 @@ def evaluate_seed(
     }
 
 
+def _selftest() -> None:
+    # 1. Verify Pitfall #26 power-of-two Punica max_lora_rank
+    for r_in, want_pow2 in ((16, 64), (32, 64), (48, 64), (64, 64), (80, 128), (96, 128), (128, 128)):
+        got_p = compute_punica_max_lora_rank(r_in)
+        assert got_p == want_pow2 and (got_p & (got_p - 1)) == 0
+
+    # 2. Verify Unbiased Philox FP32 -> BF16 Stochastic Rounding (`|E[SR(x)] - x| < 2e-4` & `SR(0.0) == 0.0`)
+    if torch is not None:
+        zeros = torch.zeros((128,), dtype=torch.float32)
+        assert float(philox_stochastic_round_fp32_to_bf16(zeros, seed=42).abs().max().item()) == 0.0
+        target_val = 1.0 + 0.37 * (2.0**-7)  # 0.37 ULP_BF16 above 1.0
+        samples = philox_stochastic_round_fp32_to_bf16(torch.full((65536,), target_val, dtype=torch.float32), seed=77)
+        emp_mean = float(samples.to(torch.float32).mean().item())
+        assert abs(emp_mean - target_val) < 1.5e-4, f"Stochastic rounding bias too large: {emp_mean} vs {target_val}"
+
+    # 3. Verify all 8 constraints of the 120-item zero-network IFEval-Strict benchmark
+    ifeval_items = generate_ifeval_strict_items(count=120)
+    assert len(ifeval_items) == 120
+    by_c = {it["ifeval_spec"]["constraint"]: it for it in reversed(ifeval_items)}
+    assert len(by_c) == 8
+
+    it_json = next(it for it in ifeval_items if it["ifeval_spec"]["constraint"] == "json_object_only")
+    good_json = json.dumps(it_json["ifeval_spec"]["expected_values"])
+    assert grade_item(it_json, good_json)[0] and not grade_item(it_json, f"```json\n{good_json}\n```")[0]
+
+    it_forb = next(it for it in ifeval_items if it["ifeval_spec"]["constraint"] == "forbidden_words")
+    safe_reply = " ".join(["careful_observation"] * 18)
+    bad_reply = safe_reply + " " + it_forb["ifeval_spec"]["forbidden_words"][0]
+    assert grade_item(it_forb, safe_reply)[0] and not grade_item(it_forb, bad_reply)[0]
+
+    it_bul = next(it for it in ifeval_items if it["ifeval_spec"]["constraint"] == "exact_bullet_count")
+    nb = it_bul["ifeval_spec"]["bullet_count"]
+    assert grade_item(it_bul, "\n".join(f"* step {i}" for i in range(nb)))[0]
+    assert not grade_item(it_bul, "\n".join(f"* step {i}" for i in range(nb + 1)))[0]
+
+    it_div = next(it for it in ifeval_items if it["ifeval_spec"]["constraint"] == "exact_paragraph_divider")
+    np_want = it_div["ifeval_spec"]["paragraph_count"]
+    assert grade_item(it_div, "\n***\n".join(f"Paragraph {i} text." for i in range(np_want)))[0]
+    assert not grade_item(it_div, "Only one paragraph without divider.")[0]
+
+    it_title = next(
+        it
+        for it in ifeval_items
+        if it["ifeval_spec"]["constraint"] == "case_or_title_header"
+        and it["ifeval_spec"]["submode"] == "double_angle_title"
+    )
+    assert grade_item(it_title, "<<Field Guide>>\n" + " ".join(["steady"] * 12))[0]
+    assert not grade_item(it_title, "No brackets title\n" + " ".join(["steady"] * 12))[0]
+
+    it_low = next(
+        it
+        for it in ifeval_items
+        if it["ifeval_spec"]["constraint"] == "case_or_title_header"
+        and it["ifeval_spec"]["submode"] == "all_lowercase"
+    )
+    assert grade_item(it_low, " ".join(["gentle"] * 16))[0]
+    assert not grade_item(it_low, "Gentle " + " ".join(["gentle"] * 15))[0]
+
+    it_wc = next(it for it in ifeval_items if it["ifeval_spec"]["constraint"] == "word_count_window")
+    mid_w = (it_wc["ifeval_spec"]["min_words"] + it_wc["ifeval_spec"]["max_words"]) // 2
+    assert grade_item(it_wc, " ".join(["word"] * mid_w))[0] and not grade_item(it_wc, "too short")[0]
+
+    it_ps = next(it for it in ifeval_items if it["ifeval_spec"]["constraint"] == "postscript_ps")
+    assert grade_item(it_ps, " ".join(["main"] * 16) + "\nP.S. keep notes dry.")[0]
+    assert not grade_item(it_ps, " ".join(["main"] * 18))[0]
+
+    it_nc = next(it for it in ifeval_items if it["ifeval_spec"]["constraint"] == "comma_free")
+    assert grade_item(it_nc, " ".join(["clear"] * 20))[0]
+    assert not grade_item(it_nc, "clear, " + " ".join(["clear"] * 20))[0]
+
+    # 4. Verify 3D-CSG `64^3` anchor & Cedar 256-tuple anchor integration
+    csg_items = load_external_anchor_items("csg_spatial_3d", max_items=2)
+    assert len(csg_items) == 2 and grade_item(csg_items[0], json.dumps(csg_items[0]["target_csg"]))[0]
+    cedar_items = load_external_anchor_items("cedar_policy", max_items=2)
+    assert len(cedar_items) == 2 and grade_item(cedar_items[0], cedar_items[0]["reference_cedar"])[0]
+
+    # 5. Verify Prompt-Level Cluster-Paired Bootstrap 95% CI & Exact Majority-Vote McNemar
+    base_fake = {
+        "per_seed": [
+            {"seed": s, "item_hits": {f"i{k}": int(k < 50) for k in range(100)}} for s in (42, 43, 44)
+        ]
+    }
+    tuned_fake = {
+        "per_seed": [
+            {"seed": s, "item_hits": {f"i{k}": int(k < 75) for k in range(100)}} for s in (42, 43, 44)
+        ]
+    }
+    paired = compute_cluster_paired_comparison(base_fake, tuned_fake)
+    assert paired["paired_prompt_clusters_n"] == 100
+    assert paired["delta_mean_pp"] == 25.0
+    assert paired["cluster_paired_bootstrap_95ci_pp"][0] > 15.0
+    assert paired["majority_vote_mcnemar"]["tuned_only_c"] == 25
+
+    sys.stdout.write(
+        json.dumps(
+            {
+                "selftest": "PASS",
+                "ifeval_strict_items": len(ifeval_items),
+                "csg_spatial_3d_checked": len(csg_items),
+                "cedar_policy_checked": len(cedar_items),
+                "paired_bootstrap_delta_pp": paired["delta_mean_pp"],
+            }
+        )
+        + "\n"
+    )
+
+
 def main() -> None:
+    all_anchor_choices = (*EXTERNAL_PARQUET_ANCHORS.keys(), *BUILTIN_ZERO_NETWORK_ANCHORS)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", required=True, help="HF model ID, adapter Hub ID, or local checkpoint path")
+    parser.add_argument("--selftest", action="store_true", help="Run offline verifier, SR-merge, and bootstrap self-tests")
+    parser.add_argument("--model", default=None, help="HF model ID, adapter Hub ID, or local checkpoint path")
     parser.add_argument("--adapter", default=None, help="Optional PEFT LoRA adapter directory or Hub ID")
     parser.add_argument("--eval-file", default="", help="Path or HF dataset repo ID for evaluation JSONL")
     parser.add_argument("--eval-filename", default="eval_fresh_120.jsonl", help="Filename inside HF dataset repo")
@@ -1882,14 +3142,64 @@ def main() -> None:
     )
     parser.add_argument(
         "--anchor-track",
-        choices=tuple(EXTERNAL_PARQUET_ANCHORS.keys()),
+        choices=all_anchor_choices,
         default=None,
-        help="Evaluate one of the 7 unauthenticated Parquet-native external public anchors via datasets.load_dataset",
+        help="Evaluate one of the 7 Parquet external anchors OR zero-network ifeval_strict / csg_spatial_3d / cedar_policy",
     )
     parser.add_argument("--anchor-limit", type=int, default=None, help="Optional item cap when --anchor-track is set")
+    parser.add_argument(
+        "--ifeval-strict-count",
+        type=int,
+        default=None,
+        help="Convenience flag activating --anchor-track ifeval_strict with N deterministic items (default 120)",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=("auto", "vllm", "hf"),
+        default="auto",
+        help="Execution backend: auto (vLLM when importable & supported, else fast HF), vllm, or hf",
+    )
+    parser.add_argument(
+        "--sr-merge",
+        dest="sr_merge",
+        action="store_true",
+        default=True,
+        help="Unbiased Philox FP32->BF16 stochastic-rounded PEFT merge before unload (default: enabled)",
+    )
+    parser.add_argument(
+        "--no-sr-merge",
+        dest="sr_merge",
+        action="store_false",
+        help="Disable Philox stochastic-rounded merge and keep live PEFT hooks",
+    )
+    parser.add_argument(
+        "--halo-stream-merge",
+        action="store_true",
+        help="Fold adapter via official halo.checkpoint.tools.adapter_stream_merge.merge_adapter_streaming",
+    )
+    parser.add_argument(
+        "--kv-fork-seeds",
+        dest="kv_fork_seeds",
+        action="store_true",
+        default=None,
+        help="Prefill 1x per prompt batch and fork KV-cache across seeds (default: enabled when len(seeds) >= 2)",
+    )
+    parser.add_argument(
+        "--no-kv-fork-seeds",
+        dest="kv_fork_seeds",
+        action="store_false",
+        help="Disable multi-seed KV-cache forking and run sequential per-seed generation",
+    )
+    parser.add_argument(
+        "--baseline-eval-json",
+        default=None,
+        help="Optional baseline summary JSON path for prompt-level cluster-paired bootstrap 95%% CI & McNemar",
+    )
     parser.add_argument("--seeds", default="42,43,44", help="Comma-separated evaluation seeds")
     parser.add_argument(
-        "--reasoning-effort", type=float, default=0.0, help="Inkling-only reasoning effort float [0.0..0.99]"
+        "--reasoning-effort",
+        default="0.0",
+        help="Inkling reasoning effort float [0.0..0.99] OR GPT-OSS Harmony level (low|medium|high)",
     )
     parser.add_argument("--batch-size", type=int, default=24)
     parser.add_argument(
@@ -1910,62 +3220,126 @@ def main() -> None:
     parser.add_argument("--out", default=None, help="Optional JSON output path")
     args = parser.parse_args()
 
-    t0 = time.monotonic()
-    if args.anchor_track is not None:
-        items = load_external_anchor_items(args.anchor_track, max_items=args.anchor_limit)
-    elif args.fresh_seed is not None:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        import eval_fresh_generator  # noqa: PLC0415
+    if args.selftest:
+        _selftest()
+        return
+    if not args.model:
+        parser.error("--model is required unless --selftest is set")
 
+    t0 = time.monotonic()
+    anchor_track = args.anchor_track
+    anchor_limit = args.anchor_limit
+    if args.ifeval_strict_count is not None and anchor_track is None:
+        anchor_track = "ifeval_strict"
+        anchor_limit = args.ifeval_strict_count
+
+    if anchor_track is not None:
+        items = load_external_anchor_items(anchor_track, max_items=anchor_limit)
+    elif args.fresh_seed is not None:
+        eval_fresh_generator = _import_sibling_module("eval_fresh_generator")
         items = eval_fresh_generator.generate_fresh_items(seed=args.fresh_seed, count=args.fresh_count)
     else:
         if not args.eval_file:
-            raise ValueError("Provide --eval-file, --fresh-seed, or --anchor-track.")
+            raise ValueError("Provide --eval-file, --fresh-seed, --anchor-track, or --ifeval-strict-count.")
         eval_path = resolve_eval_path(args.eval_file, eval_filename=args.eval_filename)
         items = [json.loads(line) for line in eval_path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
     effective_max_input = (
         args.max_input_length
         if args.max_input_length is not None
-        else (32768 if args.anchor_track == "ft-nemotron" else 4096)
+        else (32768 if anchor_track == "ft-nemotron" else 4096)
     )
     seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()]
-    model, tokenizer, inkling_flag = load_model_and_tokenizer(args.model, args.adapter)
-    processor = (
-        load_vlm_processor(args.model, args.adapter) if any(it.get("image") is not None for it in items) else None
+    use_vllm = args.backend == "vllm" or (
+        args.backend == "auto" and _can_use_vllm_backend(args.model, args.adapter, items, trust_remote_code=True)
     )
-    seed_results = [
-        evaluate_seed(
-            model,
-            tokenizer,
+    use_kv_fork = (len(seeds) >= 2) if args.kv_fork_seeds is None else bool(args.kv_fork_seeds)
+
+    if use_vllm:
+        backend_used = "vllm"
+        seed_results = evaluate_vllm_backend(
+            args.model,
+            args.adapter,
             items,
-            seed=s,
-            inkling_flag=inkling_flag,
+            seeds,
             reasoning_effort=args.reasoning_effort,
-            batch_size=args.batch_size,
             max_new_tokens=args.max_new_tokens,
             temperature=args.temperature,
             shots=args.shots,
             max_input_length=effective_max_input,
-            processor=processor,
         )
-        for s in seeds
-    ]
+    else:
+        backend_used = "hf"
+        model, tokenizer, inkling_flag = load_model_and_tokenizer(
+            args.model,
+            args.adapter,
+            sr_merge=args.sr_merge,
+            halo_stream_merge=args.halo_stream_merge,
+        )
+        processor = (
+            load_vlm_processor(args.model, args.adapter) if any(it.get("image") is not None for it in items) else None
+        )
+        if use_kv_fork and len(seeds) >= 2:
+            seed_results = evaluate_multi_seed_kv_fork(
+                model,
+                tokenizer,
+                items,
+                seeds,
+                inkling_flag=inkling_flag,
+                reasoning_effort=args.reasoning_effort,
+                batch_size=args.batch_size,
+                max_new_tokens=args.max_new_tokens,
+                temperature=args.temperature,
+                shots=args.shots,
+                max_input_length=effective_max_input,
+                processor=processor,
+            )
+        else:
+            seed_results = [
+                evaluate_seed(
+                    model,
+                    tokenizer,
+                    items,
+                    seed=s,
+                    inkling_flag=inkling_flag,
+                    reasoning_effort=args.reasoning_effort,
+                    batch_size=args.batch_size,
+                    max_new_tokens=args.max_new_tokens,
+                    temperature=args.temperature,
+                    shots=args.shots,
+                    max_input_length=effective_max_input,
+                    processor=processor,
+                )
+                for s in seeds
+            ]
 
     mean_score = round(statistics.fmean(r["overall_pass_pct"] for r in seed_results), 2)
     pillar_names = sorted(seed_results[0]["pillars_pct"]) if seed_results else []
     pillar_means = {p: round(statistics.fmean(r["pillars_pct"][p] for r in seed_results), 2) for p in pillar_names}
     max_seed_wall = max((r["elapsed_seconds"] for r in seed_results), default=round(time.monotonic() - t0, 2))
+    cluster_ci = compute_cluster_bootstrap_ci(seed_results)
+
+    paired_comparison = None
+    if args.baseline_eval_json:
+        base_sum = json.loads(Path(args.baseline_eval_json).read_text(encoding="utf-8"))
+        paired_comparison = compute_cluster_paired_comparison(base_sum, {"per_seed": seed_results})
+
     summary = {
         "model": args.model,
         "adapter": args.adapter,
-        "anchor_track": args.anchor_track,
+        "backend": backend_used,
+        "sr_merge": bool(args.sr_merge) if backend_used == "hf" else False,
+        "kv_fork_seeds": bool(use_kv_fork and len(seeds) >= 2) if backend_used == "hf" else False,
+        "anchor_track": anchor_track,
         "shots": args.shots,
         "max_input_length": effective_max_input,
         "eval_items": len(items),
         "seeds": seeds,
         "mean_pass_pct": mean_score,
+        "cluster_bootstrap_95ci_pct": cluster_ci["cluster_bootstrap_95ci_pct"],
+        "cluster_count_n": cluster_ci["cluster_count_n"],
         "pillar_means_pct": pillar_means,
+        "paired_vs_baseline": paired_comparison,
         "max_per_seed_elapsed_seconds": max_seed_wall,
         "elapsed_seconds": round(time.monotonic() - t0, 2),
         "per_seed": seed_results,
