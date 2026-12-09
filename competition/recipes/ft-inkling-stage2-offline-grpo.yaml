@@ -1,4 +1,5 @@
-# ft-inkling Stage-2: thinkingmachines/Inkling-2-Mini Looped Offline GRPO (1x H200, respects FAMILY.weight_sync_refusal)
+# ft-inkling Stage-2: thinkingmachines/Inkling-2-Mini Looped White Circle View.FULL Offline Dr. GRPO (1x H200)
+# Respects FAMILY.weight_sync_refusal; composes r1=32 + r2=16 via compose_peft_adapters.py --target-rank 64 + post_nsp_project.py
 # dataset_sha: 83f19700f8a5b87cbd492707e5f5bdfbc1fa337f
 model_name_or_path: thinkingmachines/Inkling-2-Mini
 pad_token: "<|endoftext|>"
@@ -7,11 +8,16 @@ dataset:
   - KaizoTrillhelm/halo-stage2-offline-grpo
 test_size: null
 generate_eval_examples: false
-loss_type: dapo
+loss_type: dr_grpo
+advantage_method: z_norm
+kl_beta: 0.03
+use_chunked_grpo_logprobs: true
+drop_degenerate_groups: true
+min_log_prob: -3.0
 initial_min_log_prob: -0.5
 use_peft: true
-lora_r: 32
-lora_alpha: 64
+lora_r: 16
+lora_alpha: 32
 lora_dropout: 0.0
 lora_target_modules: '.*language_model\.layers\.\d+\.self_attn\.(q_proj|k_proj|v_proj|relative_position_bias|o_proj)\.linear'
 per_device_train_batch_size: 1
