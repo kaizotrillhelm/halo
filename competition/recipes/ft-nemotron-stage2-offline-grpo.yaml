@@ -1,0 +1,43 @@
+# ft-nemotron Stage-2: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16 White Circle View.FULL Offline Dr. GRPO (EP=2, 2x H200)
+# Pre-filter: python competition/data_pipeline/filter_nondegenerate_grpo_groups.py --min-margin 0.25
+model_name_or_path: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
+pad_token: "<unk>"
+moe_balancing: none
+expert_parallel_size: 2
+fp32_grad_reduce: true
+dataset:
+  - KaizoTrillhelm/halo-stage2-offline-grpo
+test_size: null
+generate_eval_examples: false
+loss_type: dr_grpo
+advantage_method: z_norm
+kl_beta: 0.03
+use_chunked_grpo_logprobs: true
+drop_degenerate_groups: true
+min_log_prob: -3.0
+initial_min_log_prob: -0.5
+use_peft: true
+lora_r: 16
+lora_alpha: 32
+lora_dropout: 0.0
+lora_target_modules: '.*layers\.\d+\.mixer\.(q_proj|k_proj|v_proj|o_proj|in_proj|out_proj)'
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 4
+max_steps: 60
+learning_rate: 5.0e-06
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 8
+max_prompt_length: 2048
+max_completion_length: 1024
+seed: 42
+eval_strategy: steps
+eval_steps: 30
+save_strategy: steps
+save_steps: 60
+save_total_limit: 1
+save_only_model: true
+logging_steps: 10
+report_to: none
+output_dir: /tmp/ft-nemotron-stage2-grpo-ckpt
