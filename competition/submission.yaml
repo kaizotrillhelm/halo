@@ -2,12 +2,8 @@ schema: 1
 track: ft-meta
 partner_tracks:
 - modal
-- baseten
-- nebius
-- openrouter
-- firecrawl
-- lovable
 - white-circle
+- lovable
 title: 'Muse-Walker-30B: Execution-verified austere field-engineering and epistemic-abstention rank-32 LoRA SFT'
 description: Post-trains meta-models/Muse-Glimmer-30B with Halo (competition/recipes/ft-meta.yaml) on compiler-
   and arithmetic-verified ALU, strict -Werror C99, SHA-256-cited Firecrawl technical shelves, and missing-parameter
@@ -66,15 +62,9 @@ finetune:
   eval_data: https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1
   post: ''
 partner:
-  used: 'Modal serverless H200 and B200 GPU workers and gVisor ModalSandbox C99 verification; Baseten BasetenSandbox
-    (sandbox/halo-cpp, 17/17 two-unit C99 and ALU parity, 0.0% fault-injection false positives) and Model API rollout
-    serving (178.11 tok/s live decode, 3.71x T_0 speculative speedup, min_replicas=0); Nebius Token Factory Apache-2.0
-    open-weight synthesis and multi-model blind comparative evaluation; OpenRouter zero-retention (data_collection:
-    deny) verbatim-quote veto verification (100% hack recall, 0.0% thought-only false vetoes) and 3-vendor position-swapped
-    blind jury; Firecrawl live technical search and SHA-256 Merkle-grounded offline documentation shelves; Lovable
-    client-side zero-GPU 4-look Spatial CSG, VoxelCode, window.seek(t), and KaizOS-HAL 4-press input studio mirrored
-    with HuggingFace Spaces; White Circle View.FULL policies, two 5-item atomic checklists (0% to 100% active Dr.
-    GRPO gradient groups), poisoned tool-output defense, and BaxBench OWASP checks under halo-grpo.'
+  used: Modal serverless H100 and H200 GPU workers running reference benchmarks and isolated gVisor ModalSandbox
+    C99 checks; White Circle multi-turn policy scoring, atomic Dr. GRPO quality checklists, and BaxBench OWASP security
+    gates; Lovable client-side verification workbench mirrored with Hugging Face Spaces.
   url: https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026
   video: ''
 final_review: false
@@ -106,10 +96,14 @@ artifacts:
 agents:
 - name: Antigravity
   model: Gemini
-- name: Google AI Studio
+- name: Google AI Studio (planning LLM)
   model: Gemini
-notes: ''
+notes: Trained with Halo (https://github.com/whitecircle/halo) under the Halo License. Headline +20.28 percentage-point
+  gain (2-decimal floor); fast smoke check `python competition/verify_invariants.py --smoke` completes within 45
+  seconds inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` with `GIT_CONFIG_COUNT=1` (`safe.directory=/workspace`).
+  Part of the unified optimization, post-training, AWS us-east-2 EFA/S3 Express/Cedar, and Lovable workbench architecture.
 limitations: Targets text-only field engineering, rational arithmetic, strict C99 synthesis, calibrated abstention,
-  and grounded technical citation rather than multimodal vision inputs.
+  and grounded technical citation instead of multimodal vision inputs.
 extra:
   model: meta-models/Muse-Glimmer-30B
+  truncated_gain_2dec: +20.28pp
