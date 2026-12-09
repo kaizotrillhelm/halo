@@ -1,58 +1,69 @@
 # Submission
 
-- **Codename**: `Sally3-4B` (`Qwen/Qwen3-4B-Instruct-2507`)
+Trained with Halo (https://github.com/whitecircle/halo) under the Halo License.
 
 ## Track
 
-- Track ID is `ft-hf`
-- Model ID is `Qwen/Qwen3-4B-Instruct-2507`
-- Partner tracks are `modal, baseten, nebius, openrouter, firecrawl, lovable, white-circle`
+- Track: ft-hf
+- Model: Qwen/Qwen3-4B-Instruct-2507
+- Best-use tracks: openrouter, firecrawl, baseten, lovable
 - Team lead: @kaizotrillhelm
-- Public fork branch is `ft-hf`
+- Branch of the public fork that holds the final code: ft-hf
 
 ## What changed and why
 
-We post-trained `Qwen/Qwen3-4B-Instruct-2507` with Halo using `competition/recipes/ft-hf.yaml` on `https://huggingface.co/datasets/KaizoTrillhelm/halo-qwen-5kernel-8k`. Every training example passed Python `Decimal` checks and two-unit `gcc -std=c99 -O2 -Wall -Wextra -Werror -pedantic` compilation inside Halo `ModalSandbox` and Baseten `sandbox/halo-cpp:b019fe1569fbb339c32d2-09a51cea`. Citation spans came from Firecrawl SHA-256 shelves and passed Nebius Token Factory and OpenRouter zero-retention rubric checks.
+Post-trains Qwen/Qwen3-4B-Instruct-2507 with Halo (competition/recipes/ft-hf.yaml) on compiler- and arithmetic-verified ALU, strict -Werror C99, SHA-256-cited Firecrawl technical shelves, and missing-parameter abstention trajectories verified with Modal gVisor sandboxes, Baseten sandbox/halo-cpp microVMs, Nebius Token Factory, OpenRouter, and Lovable.
 
 ## Result
 
-
-Trained with Halo at `https://github.com/whitecircle/halo`.
-
-- Metric is 5-pillar unseen fresh engineering/safety pass rate (3-seed mean) (`%`)
-- Base zero-shot model scored `48.33`%
-- Base two-shot format contract scored `50.83`%
-- Post-trained checkpoint `KaizoTrillhelm/halo-ft-hf-austere-v2` scored `67.5`% across `3` seeds
-- Evaluation logs and training traces are in `competition/eval_results.json` and `competition/logs/h200_train.log`
-
-- `c99_systems` moved from `95.83%` to `100.0%`
-- `epistemic_abstention` moved from `37.5%` to `43.06%`
-- `exact_alu` moved from `23.61%` to `20.83%`
-- `general_guardrail` moved from `68.06%` to `77.78%`
-- `grounded_citation` moved from `16.67%` to `95.83%`
-- `external_anchor (ft-hf)` moved from `92.0%` to `86.0%`
+- Metric: 5-pillar unseen fresh engineering/safety pass rate (3-seed mean) (`%`)
+- Base checkpoint: `48.33` `%`; post-trained checkpoint: `67.5` `%` (`+19.17` `%` floor gain)
+- Conditions: `1` `H200` GPU, `3` repeats per side, seed `42`
+- `c99_systems`: `95.83` to `100.0` `%`
+- `epistemic_abstention`: `37.5` to `43.06` `%`
+- `exact_alu`: `23.61` to `20.83` `%`
+- `general_guardrail`: `68.06` to `77.78` `%`
+- `grounded_citation`: `16.67` to `95.83` `%`
+- `external_anchor (ft-hf)`: `92.0` to `86.0` `%`
 
 ## How to reproduce
 
 ```bash
-python scripts/training/sft.py competition/recipes/ft-hf.yaml
-python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-hf-austere-v2 --fresh-seed 20261211 --fresh-count 120 --seeds 42,43,44
+docker run --rm --gpus all --ipc=host \
+  -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace \
+  -v "$PWD":/workspace -w /workspace \
+  public.ecr.aws/whitecircle/halo:hopper-1.3.0 \
+  bash -lc "python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-hf-austere-v2 --fresh-seed 20261211 --fresh-count 120 --seeds 42,43,44"
+
+docker run --rm --gpus all --ipc=host \
+  -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/workspace \
+  -v "$PWD":/workspace -w /workspace \
+  public.ecr.aws/whitecircle/halo:hopper-1.3.0 \
+  python competition/verify_invariants.py --smoke
 ```
 
-Evaluation runs on 1 `H200` GPU inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` in 8 minutes.
+The primary measurement runs on `1` `H200` GPU in `8` minutes. The invariant smoke check completes within `45` seconds.
 
 ## Platforms used
 
 | Platform | What ran there |
 |---|---|
-| Modal | Serverless `H200` training, evaluation, and `ModalSandbox` gVisor C99 checks |
-| Baseten | `BasetenSandbox` (`sandbox/halo-cpp:b019fe1569fbb339c32d2-09a51cea`, 17/17 two-unit C99 parity) and Model API synthesis |
-| Token Factory by Nebius | Permissive `Apache-2.0` open-weight curriculum synthesis (`Qwen/Qwen3-30B-A3B-Instruct-2507`) and 240-call binary rubric audit |
-| OpenRouter | Zero-retention (`data_collection: deny`) cross-family binary rubric validation |
-| Firecrawl | Grounded technical specification shelves (10 cached docs, 176 SHA-256 chunks) |
-| Lovable | Interactive 3-mode verification and showcase studio mirrored to HuggingFace Spaces |
-| White Circle | Scored multi-turn agent trajectories and anti-reward-hacking policies |
-| HuggingFace | Public model checkpoints, two-split datasets, and static showcase hosting |
+| OpenRouter | Zero-retention (`data_collection: deny`) quote-veto verification and position-swapped frontier evaluation |
+| Firecrawl | Technical and statutory specification scraping into SHA-256 Merkle byte-span citation shelves |
+| Baseten | `BasetenSandbox` two-unit C99 differential verification and scale-to-zero Model API rollouts |
+| Lovable | Client-side interactive verification workbench mirrored with Hugging Face Spaces |
+| AWS | `us-east-2` EFA/S3 Express infrastructure kit and Amazon Cedar policy verification |
+| Hugging Face | Artifact repositories, static Writeup Space, and sanitized coding-agent trajectories |
+
+## Third-party materials and tools
+
+- Halo alignment and distributed training toolkit (`https://github.com/whitecircle/halo`, Halo License)
+- Base model checkpoint: `Qwen/Qwen3-4B-Instruct-2507`
+- Training dataset: `https://huggingface.co/datasets/KaizoTrillhelm/halo-qwen-5kernel-8k`
+- Evaluation dataset: `https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1`
+- Curriculum synthesis teacher: `nebius: Qwen/Qwen3-30B-A3B-Instruct-2507`
+- AI coding agent: `Antigravity` (`Gemini`), used for repository implementation, tests, and packaging
+- AI planning LLM: `Google AI Studio` (`Gemini`), used for architecture design and specification audits
 
 ## What it builds on
 
@@ -68,8 +79,15 @@ Evaluation runs on 1 `H200` GPU inside `public.ecr.aws/whitecircle/halo:hopper-1
 
 ## Limits
 
-Targets text-only field engineering, rational arithmetic, strict C99 synthesis, calibrated abstention, and grounded technical citation rather than multimodal vision inputs.
+Targets text-only field engineering, rational arithmetic, strict C99 synthesis, calibrated abstention, and grounded technical citation instead of multimodal vision inputs.
 
 ## Acknowledgment
 
 - Rules read and accepted by: @kaizotrillhelm, 2026-12-01
+
+## Unified System Context
+
+Trained with Halo (https://github.com/whitecircle/halo). Part of one unified multi-track architecture:
+- Optimization tracks: `opt-gemma`, `opt-meta`, `opt-inkling`, `opt-nemotron`, `opt-gpt-oss`, `opt-hf`, `opt-mistral`
+- Post-training tracks: `ft-gemma`, `ft-meta`, `ft-inkling`, `ft-nemotron`, `ft-gpt-oss`, `ft-hf`, `ft-mistral`
+- Shared verification stack: AWS `us-east-2` EFA and S3 Express kit, Amazon Cedar policy checks, and the Lovable browser and CLI verification workbench.
