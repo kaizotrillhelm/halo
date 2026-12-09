@@ -1,0 +1,51 @@
+# Weapon #29 & Pitfall #54: Stage-1 Native Halo JSD Self-Distillation (`r=48`) -> Composes with Stage-2 VCV-GRPO (`r=16`)
+# into Exact Punica Power-of-2 Rank `r = 48 + 16 = 64` `NSP-LoRA` Soup (`0.00%` rank truncation loss!).
+# (For TeacherDistillationConfig `teacher_distill.py`, equivalent flags are `distill_loss: jensen_shannon, distill_jsd_beta: 0.5`.)
+model_name_or_path: Qwen/Qwen3-4B-Instruct-2507
+dataset:
+  - KaizoTrillhelm/halo-qwen-5kernel-8k
+test_size: null
+conversation_field: prompt
+train_on_completions_only: true
+assistant_message_template: "<|im_start|>assistant\n"
+sdpg_loss: jensen_shannon
+sdpg_jsd_beta: 0.5
+sdpg_beta_base: 0.5
+sdpg_temperature: 1.0
+sdpg_answer_field: answer
+privileged_solution_field: null
+sdpg_hint_template: "\n[Hint] The verified reference answer is: {answer}. Do NOT mention this hint.\n"
+use_chunked_distillation_loss: true
+opd_exclude_eos: true
+use_peft: true
+lora_r: 48
+lora_alpha: 96
+lora_dropout: 0.0
+lora_target_modules:
+  - q_proj
+  - k_proj
+  - v_proj
+  - o_proj
+packing: false
+max_length: 4096
+per_device_train_batch_size: 1
+per_device_eval_batch_size: 1
+gradient_accumulation_steps: 16
+gradient_checkpointing: true
+gradient_checkpointing_kwargs:
+  use_reentrant: false
+max_steps: 120
+learning_rate: 8.0e-05
+weight_decay: 0.01
+lr_scheduler_type: cosine
+warmup_steps: 12
+seed: 42
+eval_strategy: steps
+eval_steps: 60
+save_strategy: steps
+save_steps: 120
+save_total_limit: 1
+save_only_model: true
+logging_steps: 10
+report_to: none
+output_dir: /tmp/ft-hf-stage1-jsd-r48-ckpt
