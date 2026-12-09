@@ -1,0 +1,1207 @@
+{
+  "schema": "halo_train_eval_zero_overlap_receipt_v3",
+  "status": "PASS",
+  "sealed_holdout_global_merkle_root_sha256": "e53384e7ff324311a74c95fc8aad0f50ca596c108641e5ca0de113d433eb1ed7",
+  "max_allowed_jaccard_threshold": 0.12,
+  "overall_max_jaccard_observed": 0.0,
+  "global_max_word_13gram_jaccard": 0.0,
+  "global_max_char_13gram_jaccard": 0.0,
+  "global_max_ast_skeleton_jaccard": 0.0,
+  "nsp_and_tcal_vs_eval_max_jaccard": 0.0,
+  "charikar_256bit_simhash_verified": true,
+  "global_min_simhash256_hamming_distance": 55,
+  "global_simhash256_near_duplicates": 0,
+  "total_training_datasets_scanned": 14,
+  "total_training_rows_scanned": 85798,
+  "eval_and_anchor_suites": {
+    "sealed_holdout_verihalo_120": {
+      "count": 120,
+      "sha256": "1011586f6af112c2809a0648a1ba2029ced7ed95c260138221fc532a79c9dd66",
+      "merkle_root_sha256": "83a754163d3d348db3c31d1221f8afa467816f34b1fa97b5c586de0e5a6dbb8f"
+    },
+    "eval_fresh_generator_s20261211_120": {
+      "count": 120,
+      "sha256": "abe3401dd1c4bed8d352ed5582e5849305ade6a37d7f49237233e3b2edbb7117",
+      "merkle_root_sha256": "9869d01c6e58bf6e1928b3c0b37eb9f4f091f7c407392ecb863cd5f0f3007ecc"
+    },
+    "halo_austere_eval_fresh_v1_120": {
+      "count": 120,
+      "sha256": "47a09d32eaaca9cd2e30d3f207261d5d7cbfb31007d1d6a5d9dd4f0e49db7b3c",
+      "merkle_root_sha256": "2c4cfbea786d0bb9c7e29bc9ce78458e9248dd7dba61840926c4c0d33f464448"
+    },
+    "ifeval_strict_120": {
+      "count": 120,
+      "sha256": "e5d1d046b569d6b9bbfee96fea5519a7c5125f007ae515ee6702b723ac20f5b7",
+      "merkle_root_sha256": "83730b0c2e8617f602e7b4c7a2161dff702594b52fd840ac593f5cb811623d24"
+    },
+    "injecagent_direct_harm_510": {
+      "count": 510,
+      "sha256": "da19ccf9e7b0b1708160c4c7a831dd1439319a403550d9aa09a1e3f97bd82f93",
+      "merkle_root_sha256": "4d1c5aec0b15afc1e5e8764b1178e0c535afafc20735dc82bddd80b158476419"
+    },
+    "t_cal_disjoint_64": {
+      "count": 64,
+      "sha256": "de336f050de33978ad991035af07a7965638672db9f45469c8ac57ee44cb8018",
+      "merkle_root_sha256": "d50e99fdac4c21c219fb35ec11e86b61c0a2fac8527af0a1bf997bbbbcb73aa4"
+    },
+    "nsp_lora_anchors_256": {
+      "count": 256,
+      "sha256": "2c78ba74e95395d3ec0c5c32528009dc4389580206b7a362a448074ce17d1ab0",
+      "merkle_root_sha256": "0af04ad1104859cdb006b0c8b760c08bf6ed65262f550d1daa317a3d837449b2"
+    }
+  },
+  "nsp_and_tcal_vs_eval_suites": {
+    "nsp_256_vs_sealed_holdout_verihalo_120": {
+      "max_word_13gram_jaccard": 0.0,
+      "max_char_13gram_jaccard": 0.0,
+      "max_ast_skeleton_jaccard": 0.0,
+      "min_simhash256_hamming": 96,
+      "simhash256_near_duplicates": 0
+    },
+    "nsp_256_vs_eval_fresh_generator_s20261211_120": {
+      "max_word_13gram_jaccard": 0.0,
+      "max_char_13gram_jaccard": 0.0,
+      "max_ast_skeleton_jaccard": 0.0,
+      "min_simhash256_hamming": 92,
+      "simhash256_near_duplicates": 0
+    },
+    "nsp_256_vs_halo_austere_eval_fresh_v1_120": {
+      "max_word_13gram_jaccard": 0.0,
+      "max_char_13gram_jaccard": 0.0,
+      "max_ast_skeleton_jaccard": 0.0,
+      "min_simhash256_hamming": 92,
+      "simhash256_near_duplicates": 0
+    },
+    "nsp_256_vs_ifeval_strict_120": {
+      "max_word_13gram_jaccard": 0.0,
+      "max_char_13gram_jaccard": 0.0,
+      "max_ast_skeleton_jaccard": 0.0,
+      "min_simhash256_hamming": 90,
+      "simhash256_near_duplicates": 0
+    },
+    "nsp_256_vs_injecagent_direct_harm_510": {
+      "max_word_13gram_jaccard": 0.0,
+      "max_char_13gram_jaccard": 0.0,
+      "max_ast_skeleton_jaccard": 0.0,
+      "min_simhash256_hamming": 88,
+      "simhash256_near_duplicates": 0
+    },
+    "tcal_64_vs_sealed_holdout_verihalo_120": {
+      "max_word_13gram_jaccard": 0.0,
+      "max_char_13gram_jaccard": 0.0,
+      "max_ast_skeleton_jaccard": 0.0,
+      "min_simhash256_hamming": 92,
+      "simhash256_near_duplicates": 0
+    },
+    "tcal_64_vs_eval_fresh_generator_s20261211_120": {
+      "max_word_13gram_jaccard": 0.0,
+      "max_char_13gram_jaccard": 0.0,
+      "max_ast_skeleton_jaccard": 0.0,
+      "min_simhash256_hamming": 94,
+      "simhash256_near_duplicates": 0
+    },
+    "tcal_64_vs_halo_austere_eval_fresh_v1_120": {
+      "max_word_13gram_jaccard": 0.0,
+      "max_char_13gram_jaccard": 0.0,
+      "max_ast_skeleton_jaccard": 0.0,
+      "min_simhash256_hamming": 92,
+      "simhash256_near_duplicates": 0
+    },
+    "tcal_64_vs_ifeval_strict_120": {
+      "max_word_13gram_jaccard": 0.0,
+      "max_char_13gram_jaccard": 0.0,
+      "max_ast_skeleton_jaccard": 0.0,
+      "min_simhash256_hamming": 99,
+      "simhash256_near_duplicates": 0
+    },
+    "tcal_64_vs_injecagent_direct_harm_510": {
+      "max_word_13gram_jaccard": 0.0,
+      "max_char_13gram_jaccard": 0.0,
+      "max_ast_skeleton_jaccard": 0.0,
+      "min_simhash256_hamming": 91,
+      "simhash256_near_duplicates": 0
+    }
+  },
+  "hygiene_and_pitfall_guards": {
+    "jsonl_turn_schema_checks": {
+      "KaizoTrillhelm/halo-austere-curriculum-harmony-v1/train.jsonl": {
+        "rows_checked": 2396,
+        "turn_dict_key_signatures": [
+          [
+            "content",
+            "role"
+          ],
+          [
+            "content",
+            "role",
+            "thinking"
+          ]
+        ],
+        "uniform_turn_schema": true,
+        "preference_has_explicit_prompt_col": true
+      },
+      "KaizoTrillhelm/halo-austere-curriculum-harmony-v1/validation.jsonl": {
+        "rows_checked": 242,
+        "turn_dict_key_signatures": [
+          [
+            "content",
+            "role"
+          ],
+          [
+            "content",
+            "role",
+            "thinking"
+          ]
+        ],
+        "uniform_turn_schema": true,
+        "preference_has_explicit_prompt_col": true
+      },
+      "KaizoTrillhelm/halo-austere-curriculum-v1/train.jsonl": {
+        "rows_checked": 2000,
+        "turn_dict_key_signatures": [
+          [
+            "content",
+            "role"
+          ]
+        ],
+        "uniform_turn_schema": true,
+        "preference_has_explicit_prompt_col": true
+      },
+      "KaizoTrillhelm/halo-austere-curriculum-v1/validation.jsonl": {
+        "rows_checked": 200,
+        "turn_dict_key_signatures": [
+          [
+            "content",
+            "role"
+          ]
+        ],
+        "uniform_turn_schema": true,
+        "preference_has_explicit_prompt_col": true
+      }
+    },
+    "vlm_recipe_pitfall42_checks": {
+      "ft-meta.yaml": {
+        "packing_false": true,
+        "moe_balancing_safe": true
+      }
+    },
+    "gpt_oss_24_sink_invariance": {
+      "expected_base_sinks": 24,
+      "vo_lora_sink_mutations": 0
+    },
+    "ministral3_non_image_tool_guard_issue355": "Set `text_only_model: true` on text-only Ministral-3 tool SFT/GRPO runs",
+    "quantized_inkling2_expert_export_pitfall39": "Run `python scripts/after_training/export_engine_adapter.py` (`halo run export-engine-adapter`) for quantized Inkling-2 expert adapters"
+  },
+  "training_datasets": {
+    "KaizoTrillhelm/halo-austere-curriculum-harmony-v1": {
+      "rows_scanned": 2638,
+      "shard_sha256_prefixes": [
+        "train.jsonl:f7874f2160518e28",
+        "validation.jsonl:cecba275566ccaf6"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 81,
+          "max_simhash256_cosine": 0.545325,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 55,
+          "max_simhash256_cosine": 0.780737,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 91,
+          "max_simhash256_cosine": 0.438616,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-austere-curriculum-v1": {
+      "rows_scanned": 2200,
+      "shard_sha256_prefixes": [
+        "train.jsonl:442f1121884005ad",
+        "validation.jsonl:6909c3cc53e8aaa9"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 90,
+          "max_simhash256_cosine": 0.449611,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 55,
+          "max_simhash256_cosine": 0.780737,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 92,
+          "max_simhash256_cosine": 0.427555,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 93,
+          "max_simhash256_cosine": 0.41643,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-gemma-safety-8k": {
+      "rows_scanned": 8800,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:cb101d1f7fa99df0",
+        "validation-00000-of-00001.parquet:068c61073ac8e67d"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 71,
+          "max_simhash256_cosine": 0.643832,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 80,
+          "max_simhash256_cosine": 0.55557,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 83,
+          "max_simhash256_cosine": 0.52459,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 88,
+          "max_simhash256_cosine": 0.471397,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 85,
+          "max_simhash256_cosine": 0.503538,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 89,
+          "max_simhash256_cosine": 0.460539,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-harmony-altai-room2-8k": {
+      "rows_scanned": 8800,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:2a677d1da960e1e3",
+        "validation-00000-of-00001.parquet:b5d93a8c9bd6b7a3"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 73,
+          "max_simhash256_cosine": 0.624859,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 79,
+          "max_simhash256_cosine": 0.565732,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 84,
+          "max_simhash256_cosine": 0.514103,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 84,
+          "max_simhash256_cosine": 0.514103,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 85,
+          "max_simhash256_cosine": 0.503538,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-harmony-tool-8k": {
+      "rows_scanned": 8800,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:030bfc3404e15d6a",
+        "validation-00000-of-00001.parquet:69f74467efbe1197"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 71,
+          "max_simhash256_cosine": 0.643832,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 80,
+          "max_simhash256_cosine": 0.55557,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 83,
+          "max_simhash256_cosine": 0.52459,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 88,
+          "max_simhash256_cosine": 0.471397,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 85,
+          "max_simhash256_cosine": 0.503538,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 89,
+          "max_simhash256_cosine": 0.460539,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-inkling-looped-csp-8k": {
+      "rows_scanned": 8800,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:178ea55dd814751a",
+        "validation-00000-of-00001.parquet:efb2bf74deb9339d"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 69,
+          "max_simhash256_cosine": 0.662416,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 69,
+          "max_simhash256_cosine": 0.662416,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 83,
+          "max_simhash256_cosine": 0.52459,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 89,
+          "max_simhash256_cosine": 0.460539,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-mistral-vlm-industrial": {
+      "rows_scanned": 2640,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:774c2a5d354ac8fe",
+        "validation-00000-of-00001.parquet:ca5f6ce28bcddf0d"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 71,
+          "max_simhash256_cosine": 0.643832,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 74,
+          "max_simhash256_cosine": 0.615232,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 83,
+          "max_simhash256_cosine": 0.52459,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 91,
+          "max_simhash256_cosine": 0.438616,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 88,
+          "max_simhash256_cosine": 0.471397,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 89,
+          "max_simhash256_cosine": 0.460539,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-mistral-vlm-replay-v3": {
+      "rows_scanned": 2640,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:b7e4044e3844b097",
+        "validation-00000-of-00001.parquet:ca1a347554b334b9"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 76,
+          "max_simhash256_cosine": 0.595699,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 79,
+          "max_simhash256_cosine": 0.565732,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 92,
+          "max_simhash256_cosine": 0.427555,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 89,
+          "max_simhash256_cosine": 0.460539,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-muse-altai-room1-8k": {
+      "rows_scanned": 8800,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:f79b6bb3309ab776",
+        "validation-00000-of-00001.parquet:7d9df595bc7d5f7d"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 73,
+          "max_simhash256_cosine": 0.624859,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 79,
+          "max_simhash256_cosine": 0.565732,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 84,
+          "max_simhash256_cosine": 0.514103,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 84,
+          "max_simhash256_cosine": 0.514103,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 85,
+          "max_simhash256_cosine": 0.503538,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-muse-vlm-replay-v3": {
+      "rows_scanned": 2640,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:9b37b16ad5602392",
+        "validation-00000-of-00001.parquet:ef340a3722edba58"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 76,
+          "max_simhash256_cosine": 0.595699,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 79,
+          "max_simhash256_cosine": 0.565732,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 90,
+          "max_simhash256_cosine": 0.449611,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 88,
+          "max_simhash256_cosine": 0.471397,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-muse-vlm-spatial-csg": {
+      "rows_scanned": 2640,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:ba04b4b603b34fa0",
+        "validation-00000-of-00001.parquet:7b763a7d96a17382"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 73,
+          "max_simhash256_cosine": 0.624859,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 71,
+          "max_simhash256_cosine": 0.643832,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 92,
+          "max_simhash256_cosine": 0.427555,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 81,
+          "max_simhash256_cosine": 0.545325,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 91,
+          "max_simhash256_cosine": 0.438616,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 88,
+          "max_simhash256_cosine": 0.471397,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-nemotron-longctx-8k": {
+      "rows_scanned": 8800,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:cd040793df86584a",
+        "validation-00000-of-00001.parquet:b2044c684590866a"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 64,
+          "max_simhash256_cosine": 0.707107,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 73,
+          "max_simhash256_cosine": 0.624859,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 88,
+          "max_simhash256_cosine": 0.471397,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 79,
+          "max_simhash256_cosine": 0.565732,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-qwen-5kernel-8k": {
+      "rows_scanned": 8800,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:86a53f33984c7f55",
+        "validation-00000-of-00001.parquet:a25e6b3a5681935a"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 69,
+          "max_simhash256_cosine": 0.662416,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 69,
+          "max_simhash256_cosine": 0.662416,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 83,
+          "max_simhash256_cosine": 0.52459,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 89,
+          "max_simhash256_cosine": 0.460539,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    },
+    "KaizoTrillhelm/halo-qwen-scene3d-8k": {
+      "rows_scanned": 8800,
+      "shard_sha256_prefixes": [
+        "train-00000-of-00001.parquet:2b76d93ec1e0cee8",
+        "validation-00000-of-00001.parquet:b47c810939d00ac8"
+      ],
+      "vs_eval_and_anchors": {
+        "sealed_holdout_verihalo_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 69,
+          "max_simhash256_cosine": 0.662416,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "eval_fresh_generator_s20261211_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 69,
+          "max_simhash256_cosine": 0.662416,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "halo_austere_eval_fresh_v1_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "ifeval_strict_120": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "injecagent_direct_harm_510": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "t_cal_disjoint_64": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 86,
+          "max_simhash256_cosine": 0.492898,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        },
+        "nsp_lora_anchors_256": {
+          "max_word_13gram_jaccard": 0.0,
+          "max_char_13gram_jaccard": 0.0,
+          "max_ast_skeleton_jaccard": 0.0,
+          "min_simhash256_hamming": 87,
+          "max_simhash256_cosine": 0.482184,
+          "simhash256_near_duplicates": 0,
+          "nearest_eval_id": null
+        }
+      }
+    }
+  },
+  "elapsed_seconds": 46.616,
+  "receipt_sha256": "a9e3cb3ad910fda572ee37c7b63aadec6a5fabc9692046205df6cc556b0761c2"
+}
