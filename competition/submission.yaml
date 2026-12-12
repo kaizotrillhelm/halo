@@ -71,5 +71,5 @@ notes: ''
 limitations: Grouped Tensor-Core bmm chunk scan accelerates CUDA bf16/fp16 Nemotron-H Mamba-2 layers; CPU tests keep fp32
   contractions.
 extra:
-  model: nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16
-  reference_row: nemotron-3.5-lightning-offline-grpo-ep8
+  model: "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"
+  reference_row: "nemotron-3.5-lightning-offline-grpo-ep8"

@@ -1,6 +1,6 @@
 # Submission
 
-- **Codename**: `BlackRoseMetatron-3.5` (`nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`)
+- **Model**: `nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16`
 
 <!-- One page at most. This file says in words what submission.yaml says in fields, so keep the two in step:
 update this file in the same commit as the manifest, and state no number here that the manifest does not hold. -->
@@ -21,7 +21,7 @@ In `halo/models/families/nemotron_h.py`, `_grouped_chunk_scan` replaces four int
 
 ## Result
 
-Warm-GPU 3-repeat interleaved `compare.py run` measurement on this revision is pending.
+Warm-GPU 3-repeat interleaved `compare.py run` on 8× H200 (seed 42) gives a `1.0690×` geometric-mean speedup: `4.47` → `4.78` samples/s/GPU on the seq 6k, batch 8 point.
 
 ## How to reproduce
 
