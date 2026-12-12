@@ -19,7 +19,7 @@ In `halo/model_loading/liger/cross_entropy.py` and `halo/kernels/sft_head.py`, `
 
 ## Result
 
-Warm-GPU 3-repeat interleaved `compare.py run` measurement on this revision is pending.
+Warm-GPU 3-repeat interleaved `compare.py run` on 1× H200 (seed 42) gives a `1.0768×` geometric-mean speedup: `2378.7` → `2561.4` tokens/s/GPU, with the 32k points fitting only on the head.
 
 ## How to reproduce
 

@@ -114,5 +114,5 @@ notes: ''
 limitations: Multiple-of-8 head weight alignment pads unaligned bias-free heads up to 7 rows; TP>1, CP>1, and PP>1 keep stock
   head loss.
 extra:
-  model: thinkingmachines/Inkling-2-Mini
-  reference_row: inkling2-mini-sft-lora-1gpu
+  model: "thinkingmachines/Inkling-2-Mini"
+  reference_row: "inkling2-mini-sft-lora-1gpu"
