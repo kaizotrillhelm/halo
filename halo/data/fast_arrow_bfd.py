@@ -117,7 +117,7 @@ def load_c99_bfd_library() -> ctypes.CDLL | None:
         if "lib" in _c99_state or (cc := next((f for c in ("cc", "gcc", "clang") if (f := shutil.which(c))), None)) is None:
             return _c99_state["lib"] if "lib" in _c99_state else _c99_state.setdefault("lib", None)
         ar = os.uname().machine.lower()
-        opt_flag = "-O1"
+        opt_flag = "-O3"
         digest = hashlib.sha256((_C99_SRC + ar + cc + opt_flag).encode("utf-8")).hexdigest()[:16]
         cached_so = f"/tmp/halo_fast_bfd_{digest}.so"
         if os.path.isfile(cached_so):
@@ -182,12 +182,21 @@ def _untruncated(bt: Tokenizer) -> Any:
         _ = (bt.enable_truncation(st["max_length"], stride=st.get("stride", 0), strategy=st.get("strategy", "longest_first"), direction=st.get("direction", "right")) if st else None, bt.enable_padding(direction=sp.get("direction", "right"), pad_id=sp.get("pad_id", 0), pad_type_id=sp.get("pad_type_id", 0), pad_token=sp.get("pad_token", "[PAD]"), length=sp.get("length"), pad_to_multiple_of=sp.get("pad_to_multiple_of")) if sp else None)
 
 
-def _try_gt(raw_bytes: bytes | None, probes: list[str], bt: Tokenizer, cfg: PreprocessingConfig) -> Any:
+def _try_gt(raw_bytes: bytes | None, probes: list[str], bt: Tokenizer, cfg: PreprocessingConfig, gt_pre: Any = None) -> Any:
     if _GT is None or not probes or cfg.pad_token or cfg.eos_token or cfg.bos_token or cfg.chat_template or cfg.tokenizer_backend not in ("hf", "gigatoken"):
         return None
     with contextlib.suppress(Exception), _untruncated(bt):
-        if (gt := _GT.Tokenizer.from_json(raw_bytes.decode("utf-8")) if raw_bytes is not None else None) is not None:
+        gt = gt_pre if gt_pre is not None else (_GT.Tokenizer.from_json(raw_bytes.decode("utf-8")) if raw_bytes is not None else None)
+        if gt is not None:
             return gt if gt.encode_batch_list(probes[:32], parallel=False) == [e.ids for e in bt.encode_batch_fast(probes[:32], add_special_tokens=False)] else None
+
+
+def _try_parse_gt(raw_bytes: bytes | None, cfg: PreprocessingConfig) -> Any:
+    if _GT is None or raw_bytes is None or cfg.pad_token or cfg.eos_token or cfg.bos_token or cfg.chat_template or cfg.tokenizer_backend not in ("hf", "gigatoken"):
+        return None
+    with contextlib.suppress(Exception):
+        return _GT.Tokenizer.from_json(raw_bytes.decode("utf-8"))
+    return None
 
 
 def _tier2_csr(texts: list[str], bt: Tokenizer, th: int, gt: Any = None, src: Any = None) -> tuple[np.ndarray, np.ndarray]:
@@ -346,10 +355,49 @@ def can_bake_local_packed_text_parquet(input_key: str, test_size: float | None, 
     return not config.is_vlm and config.mode == "text" and config.tokenizer_backend == "hf" and config.pack_sequences and config.packing_strategy == "bfd" and config.num_shards == 1 and not config.train_on_completions_only and test_size is None and resolve_local_text_shards(input_key) is not None
 
 
-def _hub_tok_pair(md: str, rev: str | None) -> tuple[str, str]:
+def _resolve_hf_cache_file(model_id: str, filename: str, rev: str | None = None) -> str:
+    """Resolve a local or cached HF Hub file path via pure os.path before falling back to hf_hub_download."""
+    if os.path.isdir(model_id):
+        cand = os.path.join(model_id, filename)
+        return cand if os.path.isfile(cand) else ""
+    if "/" not in model_id or os.path.exists(model_id):
+        return ""
+    hf_home = os.environ.get("HF_HOME") or os.path.join(os.path.expanduser("~"), ".cache", "huggingface")
+    hub_dir = os.environ.get("HF_HUB_CACHE") or os.path.join(hf_home, "hub")
+    repo_dir = os.path.join(hub_dir, "models--" + model_id.replace("/", "--"))
+    snaps_dir = os.path.join(repo_dir, "snapshots")
+    if os.path.isdir(snaps_dir):
+        if rev:
+            cand = os.path.join(snaps_dir, rev, filename)
+            if os.path.isfile(cand):
+                return cand
+            ref_file = os.path.join(repo_dir, "refs", rev)
+            if os.path.isfile(ref_file):
+                with contextlib.suppress(OSError):
+                    snap = Path(ref_file).read_text(encoding="utf-8").strip()
+                    cand = os.path.join(snaps_dir, snap, filename)
+                    if os.path.isfile(cand):
+                        return cand
+        else:
+            ref_main = os.path.join(repo_dir, "refs", "main")
+            if os.path.isfile(ref_main):
+                with contextlib.suppress(OSError):
+                    snap = Path(ref_main).read_text(encoding="utf-8").strip()
+                    cand = os.path.join(snaps_dir, snap, filename)
+                    if os.path.isfile(cand):
+                        return cand
+            with contextlib.suppress(OSError):
+                for snap in sorted(os.listdir(snaps_dir), reverse=True):
+                    cand = os.path.join(snaps_dir, snap, filename)
+                    if os.path.isfile(cand):
+                        return cand
     with contextlib.suppress(Exception):
-        return (os.path.join(md, "tokenizer.json"), os.path.join(md, "tokenizer_config.json")) if os.path.isdir(md) else ((hf_hub_download(md, "tokenizer.json", revision=rev, local_files_only=True), hf_hub_download(md, "tokenizer_config.json", revision=rev, local_files_only=True)) if ("/" in md and not os.path.exists(md)) else ("", ""))
-    return "", ""
+        return hf_hub_download(model_id, filename, revision=rev, local_files_only=True)
+    return ""
+
+
+def _hub_tok_pair(md: str, rev: str | None) -> tuple[str, str]:
+    return (_resolve_hf_cache_file(md, "tokenizer.json", rev), _resolve_hf_cache_file(md, "tokenizer_config.json", rev))
 
 
 def bake_local_packed_text_parquet(input_key: str, staged_output_dir: str, config: PreprocessingConfig, tokenizer_loader: Any) -> PreprocessedDatasetMetadata:
@@ -359,8 +407,12 @@ def bake_local_packed_text_parquet(input_key: str, staged_output_dir: str, confi
     raw_tj, tc = (Path(tj).read_bytes() if (tj and os.path.isfile(tj)) else None), (json.loads(Path(tc_p).read_text(encoding="utf-8")) if (tc_p and os.path.isfile(tc_p)) else None)
     unp = bool(raw_tj is not None and tc is not None and not tc.get("auto_map") and getattr(tokenizer_loader, "__name__", "") == "load_tokenizer")
     es = (er.get("content") if isinstance(er := tc.get("eos_token"), dict) else er) if unp else None
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        lib, bt_obj = [f.result() for f in (pool.submit(load_c99_bfd_library), pool.submit(Tokenizer.from_file if unp else tokenizer_loader, tj if unp else config))]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        f_lib = pool.submit(load_c99_bfd_library)
+        f_tok = pool.submit(Tokenizer.from_file if unp else tokenizer_loader, tj if unp else config)
+        f_gt = pool.submit(_try_parse_gt, raw_tj, config) if unp else None
+        lib, bt_obj = f_lib.result(), f_tok.result()
+        gt_pre = f_gt.result() if f_gt is not None else None
     if unp and (es is None or bt_obj.token_to_id(es) is not None):
         bt_l, vsz, eid0 = [bt_obj], max(bt_obj.get_vocab_size(True), max((int(k) + 1 for k in (tc.get("added_tokens_decoder") or {})), default=0)), (bt_obj.token_to_id(es) if isinstance(es, str) else None)
     else:
@@ -374,7 +426,7 @@ def bake_local_packed_text_parquet(input_key: str, staged_output_dir: str, confi
         pfs = [(p, pq.ParquetFile(p)) for p in paths] if (kind == "parquet" and _GT is not None) else []
         tot_rows = sum(pf.metadata.num_rows for p, pf in pfs if _chk(pf.schema_arrow.names, config.text_field, p) >= 0)
         probes = list(itertools.islice((v for _, pf in pfs if pf.metadata.num_rows > 0 for b in pf.iter_batches(batch_size=64, columns=[config.text_field]) for v in b.column(0).to_pylist() if isinstance(v, str) and v), 32))
-        if (gt := _try_gt(raw_tj, probes, bt_l[0], config)) is not None:
+        if (gt := _try_gt(raw_tj, probes, bt_l[0], config, gt_pre)) is not None:
             t_all, o_all = _tier2_csr([], bt_l[0], th, gt, _GT.ParquetFileSource(paths, column=config.text_field))
             schema, nbins = _run_bfd_c99(lib, t_all.ctypes.data, o_all.ctypes.data, len(o_all) - 1, config.max_length, ae, 1, eid, th, sw, apath)
         else:
@@ -386,7 +438,7 @@ def bake_local_packed_text_parquet(input_key: str, staged_output_dir: str, confi
                     raise RuntimeError("C99 CSR chunk concatenation failed")
                 t_all, o_all, nv_all, _ = (parts[0][0], parts[0][1], parts[0][3], None) if nc == 1 else (_Slab(lib, cot.value), _Slab(lib, coo.value), int(cnv.value), parts.clear())
                 schema, nbins = _run_bfd_c99(lib, t_all.addr, o_all.addr, nv_all, config.max_length, ae, 0, eid, th, sw, apath)
-    elif (txs := [t for arr, rw in _iter_arrow_chunks(kind, paths, config.text_field, th, None) if (tot_rows := tot_rows + rw) >= 0 for t in arr.to_pylist() if isinstance(t, str) and t]) and len((cp := _compact_np(*_tier2_csr(txs, bt_l[0], th, _try_gt(raw_tj, txs[:32], bt_l[0], config)), ae, eid, config.max_length, 2))[1]) > 1:
+    elif (txs := [t for arr, rw in _iter_arrow_chunks(kind, paths, config.text_field, th, None) if (tot_rows := tot_rows + rw) >= 0 for t in arr.to_pylist() if isinstance(t, str) and t]) and len((cp := _compact_np(*_tier2_csr(txs, bt_l[0], th, _try_gt(raw_tj, txs[:32], bt_l[0], config, gt_pre)), ae, eid, config.max_length, 2))[1]) > 1:
         ic, sc = pack_bfd_numpy_arrow(cp[0], cp[1], config.max_length, PACK_BATCH_ROWS)
         schema, nbins = build_packed_hf_arrow_schema(pa.types.is_large_list(ic.type)), len(ic)
         _write_ipc(apath, pa.Table.from_batches([pa.RecordBatch.from_arrays([ic, sc], schema=schema)], schema=schema))

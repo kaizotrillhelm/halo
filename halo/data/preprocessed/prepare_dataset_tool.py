@@ -25,7 +25,11 @@ if TYPE_CHECKING:
 
 from halo.checkpoint.atomic import DISPLACED_SUFFIX, clear_staging_path
 from halo.data.conversation import TEMPLATE_COLUMN_KNOBS
-from halo.data.fast_arrow_bfd import bake_local_packed_text_parquet, can_bake_local_packed_text_parquet
+from halo.data.fast_arrow_bfd import (
+    _resolve_hf_cache_file,
+    bake_local_packed_text_parquet,
+    can_bake_local_packed_text_parquet,
+)
 from halo.data.pipeline.coordinated_map import dataset_num_proc_override, ensure_cache_dir, scratch_dataset_maps
 from halo.data.preprocessed.metadata import PreprocessingConfig
 from halo.data.render_columns import reject_missing_render_column
@@ -426,7 +430,15 @@ def _is_verified_local_packable_config(config: PreprocessingConfig) -> bool:
         and getattr(globals()["reject_unpackable_family"], "__module__", "") != "halo.data.collators.collator_rules"
     ):
         return False
-    cfg_path = os.path.join(config.model_name_or_path, "config.json") if os.path.isdir(config.model_name_or_path) else ""
+    cfg_path = (
+        os.path.join(config.model_name_or_path, "config.json")
+        if os.path.isdir(config.model_name_or_path)
+        else _resolve_hf_cache_file(
+            config.model_name_or_path,
+            "config.json",
+            getattr(config, "model_revision", None),
+        )
+    )
     if not (cfg_path and os.path.isfile(cfg_path)):
         return False
     try:
