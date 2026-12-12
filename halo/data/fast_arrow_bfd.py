@@ -33,7 +33,7 @@ from halo.data.preprocessed.metadata import PreprocessedDatasetMetadata, Preproc
 from halo.data.sources.paths import METADATA_FILE
 from halo.env import env_pinned
 
-logger, PACK_BATCH_ROWS, _PAGE_DOCS, _BAD_IMG, _c99_lock, _GT = logging.getLogger(__name__), 1000, 8000, frozenset({"image", "images"}), threading.Lock(), (importlib.import_module("gigatoken") if importlib.util.find_spec("gigatoken") else None)
+logger, PACK_BATCH_ROWS, _PAGE_DOCS, _BAD_IMG, _c99_lock, _GT, _AK = logging.getLogger(__name__), 1000, 8000, frozenset({"image", "images"}), threading.Lock(), (importlib.import_module("gigatoken") if importlib.util.find_spec("gigatoken") else None), (importlib.import_module("awkward") if importlib.util.find_spec("awkward") else None)
 _O200K_P, _TEKKEN_P, _QWEN_P = (r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*(?i:'s|'t|'re|'ve|'m|'ll|'d)?|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+", r"[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]*[\p{Ll}\p{Lm}\p{Lo}\p{M}]+|[^\r\n\p{L}\p{N}]?[\p{Lu}\p{Lt}\p{Lm}\p{Lo}\p{M}]+[\p{Ll}\p{Lm}\p{Lo}\p{M}]*|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+", r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+")
 _PAT_MODE, _UNPACKED_SCH, _c99_state = {_O200K_P: 2, _TEKKEN_P: 3, _QWEN_P: 4, r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}{1,3}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+": 5, r"'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+": 6}, (pa.schema([pa.field("input_ids", pa.list_(pa.int32())), pa.field("attention_mask", pa.list_(pa.int8()))]), pa.schema([pa.field("input_ids", pa.large_list(pa.int32())), pa.field("attention_mask", pa.large_list(pa.int8()))])), {}
 
@@ -182,19 +182,59 @@ def _untruncated(bt: Tokenizer) -> Any:
         _ = (bt.enable_truncation(st["max_length"], stride=st.get("stride", 0), strategy=st.get("strategy", "longest_first"), direction=st.get("direction", "right")) if st else None, bt.enable_padding(direction=sp.get("direction", "right"), pad_id=sp.get("pad_id", 0), pad_type_id=sp.get("pad_type_id", 0), pad_token=sp.get("pad_token", "[PAD]"), length=sp.get("length"), pad_to_multiple_of=sp.get("pad_to_multiple_of")) if sp else None)
 
 
+def _build_gt_tok(raw_bytes: bytes | None, bt: Tokenizer | None = None) -> Any:
+    if _GT is None:
+        return None
+    gt_cls = getattr(_GT, "Tokenizer", None)
+    if gt_cls is None:
+        return None
+    if bt is not None:
+        with contextlib.suppress(Exception):
+            return gt_cls(bt)
+    if raw_bytes is not None:
+        txt = raw_bytes.decode("utf-8")
+        for meth in ("from_json", "from_str"):
+            fn = getattr(gt_cls, meth, None)
+            if fn is not None:
+                with contextlib.suppress(Exception):
+                    return fn(txt)
+    return None
+
+
+def _awkward_to_csr_np(res: Any) -> tuple[np.ndarray, np.ndarray]:
+    if _AK is not None:
+        with contextlib.suppress(Exception):
+            pa_arr = _AK.to_arrow(res, extensionarray=False)
+            if isinstance(pa_arr, pa.ChunkedArray):
+                pa_arr = pa_arr.combine_chunks()
+            offs = np.ascontiguousarray(np.asarray(pa_arr.offsets, dtype=np.int64), dtype=np.int64)
+            vals = np.ascontiguousarray(np.asarray(pa_arr.values, dtype=np.int32), dtype=np.int32)
+            return (vals if len(vals) else np.zeros(1, dtype=np.int32)), offs
+    if hasattr(res, "layout") and hasattr(res.layout, "offsets") and hasattr(res.layout, "content"):
+        vals = np.ascontiguousarray(res.layout.content.data.view(np.int32), dtype=np.int32)
+        offs = np.ascontiguousarray(res.layout.offsets.data, dtype=np.int64)
+        return (vals if len(vals) else np.zeros(1, dtype=np.int32)), offs
+    lens = np.fromiter((len(x) for x in res), dtype=np.int64, count=len(res))
+    offs = np.empty(len(lens) + 1, dtype=np.int64)
+    offs[0] = 0
+    np.cumsum(lens, out=offs[1:])
+    flat = np.fromiter(itertools.chain.from_iterable(res), dtype=np.int32, count=int(offs[-1])) if int(offs[-1]) else np.zeros(1, dtype=np.int32)
+    return flat, offs
+
+
 def _try_gt(raw_bytes: bytes | None, probes: list[str], bt: Tokenizer, cfg: PreprocessingConfig, gt_pre: Any = None) -> Any:
     if _GT is None or not probes or cfg.pad_token or cfg.eos_token or cfg.bos_token or cfg.chat_template or cfg.tokenizer_backend not in ("hf", "gigatoken"):
         return None
     with contextlib.suppress(Exception), _untruncated(bt):
-        gt = gt_pre if gt_pre is not None else (_GT.Tokenizer.from_json(raw_bytes.decode("utf-8")) if raw_bytes is not None else None)
+        gt = gt_pre if gt_pre is not None else _build_gt_tok(raw_bytes, bt)
         if gt is not None:
+            ref = [e.ids for e in bt.encode_batch_fast(probes[:32], add_special_tokens=False)]
             if hasattr(gt, "encode_batch_list"):
-                ok = gt.encode_batch_list(probes[:32], parallel=False) == [e.ids for e in bt.encode_batch_fast(probes[:32], add_special_tokens=False)]
-                return gt if ok else None
+                return gt if gt.encode_batch_list(probes[:32], parallel=False) == ref else None
             if hasattr(gt, "build_pipeline") and callable(getattr(gt, "build_pipeline", None)):
                 pipe = gt.build_pipeline().source_python_strings().sink_python_awkward()
-                out = [list(x) for x in pipe.run(probes[:32])]
-                if out == [e.ids for e in bt.encode_batch_fast(probes[:32], add_special_tokens=False)]:
+                out = _AK.to_list(pipe.run(probes[:32])) if _AK is not None else [list(x) for x in pipe.run(probes[:32])]
+                if out == ref:
                     return gt
     return None
 
@@ -202,29 +242,19 @@ def _try_gt(raw_bytes: bytes | None, probes: list[str], bt: Tokenizer, cfg: Prep
 def _try_parse_gt(raw_bytes: bytes | None, cfg: PreprocessingConfig) -> Any:
     if _GT is None or raw_bytes is None or cfg.pad_token or cfg.eos_token or cfg.bos_token or cfg.chat_template or cfg.tokenizer_backend not in ("hf", "gigatoken"):
         return None
-    with contextlib.suppress(Exception):
-        return _GT.Tokenizer.from_json(raw_bytes.decode("utf-8"))
-    return None
+    return _build_gt_tok(raw_bytes, None)
 
 
 def _tier2_csr(texts: list[str], bt: Tokenizer, th: int, gt: Any = None, src: Any = None) -> tuple[np.ndarray, np.ndarray]:
     if gt is not None and (texts or src is not None):
         with env_pinned("RAYON_NUM_THREADS", str(th)):
             if src is not None and hasattr(gt, "encode_files"):
-                eb = gt.encode_files(src)
-                return (fl if len(fl := np.ascontiguousarray(eb.layout.content.data.view(np.int32), dtype=np.int32)) else np.zeros(1, dtype=np.int32)), np.ascontiguousarray(eb.layout.offsets.data, dtype=np.int64)
+                return _awkward_to_csr_np(gt.encode_files(src))
             if texts and hasattr(gt, "encode_batch"):
-                eb = gt.encode_batch(texts, parallel=(th > 1))
-                return (fl if len(fl := np.ascontiguousarray(eb.layout.content.data.view(np.int32), dtype=np.int32)) else np.zeros(1, dtype=np.int32)), np.ascontiguousarray(eb.layout.offsets.data, dtype=np.int64)
+                return _awkward_to_csr_np(gt.encode_batch(texts, parallel=(th > 1)))
             if texts and hasattr(gt, "build_pipeline"):
-                arr = np.asarray([], dtype=np.int32)
                 res = gt.build_pipeline().source_python_strings().sink_python_awkward().run(texts)
-                lens = np.fromiter((len(x) for x in res), dtype=np.int64, count=len(texts))
-                offs = np.empty(len(lens) + 1, dtype=np.int64)
-                offs[0] = 0
-                np.cumsum(lens, out=offs[1:])
-                flat = np.fromiter(itertools.chain.from_iterable(res), dtype=np.int32, count=int(offs[-1])) if int(offs[-1]) else arr
-                return (flat if len(flat) else np.zeros(1, dtype=np.int32)), offs
+                return _awkward_to_csr_np(res)
     cf, ln = [], [0]
     with _untruncated(bt), env_pinned("RAYON_NUM_THREADS", str(th)), env_pinned("TOKENIZERS_PARALLELISM", "true" if th > 1 else "false"):
         for s in range(0, len(texts), 16384):
@@ -451,6 +481,12 @@ def bake_local_packed_text_parquet(input_key: str, staged_output_dir: str, confi
             logger.info("[fast_arrow_bfd tier] gigatoken_files model=%s", config.model_name_or_path)
             t_all, o_all = _tier2_csr([], bt_l[0], th, gt, _GT.ParquetFileSource(paths, column=config.text_field))
             schema, nbins = _run_bfd_c99(lib, t_all.ctypes.data, o_all.ctypes.data, len(o_all) - 1, config.max_length, ae, 1, eid, th, sw, apath)
+        elif gt is not None and kind == "parquet" and hasattr(gt, "build_pipeline"):
+            logger.info("[fast_arrow_bfd tier] gigatoken_awkward_parquet model=%s", config.model_name_or_path)
+            tx_all = [t for p in paths for t in pq.read_table(p, columns=[config.text_field], use_threads=(th > 1)).column(0).to_pylist() if isinstance(t, str) and t]
+            if tx_all:
+                t_all, o_all = _tier2_csr(tx_all, bt_l[0], th, gt)
+                schema, nbins = _run_bfd_c99(lib, t_all.ctypes.data, o_all.ctypes.data, len(o_all) - 1, config.max_length, ae, 1, eid, th, sw, apath)
         else:
             eng_own, _, _, ep = _try_c99_bpe(lib, config, raw_tj, es if isinstance(es, str) else None, th)
             logger.info("[fast_arrow_bfd tier] c99_bpe_ep=%s gt=%s model=%s", bool(ep), _GT is not None, config.model_name_or_path)
