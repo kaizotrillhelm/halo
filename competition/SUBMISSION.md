@@ -47,11 +47,11 @@ The primary measurement runs on `2` `H200` GPU in `12` minutes. The invariant sm
 
 | Platform | What ran there |
 |---|---|
-| White Circle | Multi-turn trajectory policy scoring, `Dr. GRPO` checklists, and `BaxBench` OWASP security checks |
+| White Circle | Multi-turn trajectory policy scoring, `Dr. GRPO` checklists, `BaxBench` OWASP security checks, and live `20/20` (`F1 = 1.0000`) `halo-grpo` calibration gate |
 | Firecrawl | Technical and statutory specification scraping into SHA-256 Merkle byte-span citation shelves |
-| Nebius Token Factory | Permissive open-weight curriculum synthesis and multi-teacher binary rubric evaluation |
+| Nebius Token Factory | Permissive open-weight curriculum synthesis, multi-teacher binary rubric evaluation, and separate `44`-domain SFT pilot runs (`ftjob-bd85d4bfee60412e8b9f74c1cdb0878c`, `ftjob-8cffae971a89445bbc0fa0da0768fbea`); submitted weights were trained natively in Halo |
 | Lovable | Client-side interactive verification workbench mirrored with Hugging Face Spaces |
-| AWS | `us-east-2` EFA/S3 Express infrastructure kit and Amazon Cedar policy verification |
+| AWS | `us-east-2` selected Region `c7i.4xlarge` + `c8g.4xlarge` Graviton4 `0`-bit parity (`b64b9c10bb16b9af`), S3 Gateway VPCE (`vpce-035038ca2a1c35ac5`), and Bedrock `ApplyGuardrail` (`fbtig6wiwf5t` v1) |
 | Hugging Face | Artifact repositories, static Writeup Space, and sanitized coding-agent trajectories |
 
 ## Third-party materials and tools
@@ -80,6 +80,12 @@ The primary measurement runs on `2` `H200` GPU in `12` minutes. The invariant sm
 
 Targets text-only field engineering, rational arithmetic, strict C99 synthesis, calibrated abstention, and grounded technical citation instead of multimodal vision inputs.
 
+## Remaining Failure Modes
+
+While the tuned checkpoint improves overall pass rate by `+31.38 pp` (`5.55% -> 36.94%`), two measured pillars still show clear failure headroom on the 120 unseen fresh tasks:
+1. **`epistemic_abstention` (`0.0% -> 12.5%`):** Under ambiguous or missing-parameter prompts, the model still over-commits to plausible parameter assumptions rather than abstaining on `87.5%` of abstention probes.
+2. **`c99_systems` (`1.39% -> 20.83%`):** Under strict `-Werror` compilation and memory/UB sanitizer harnesses, pointer-lifetime and signed-overflow edge cases account for the majority of remaining compile/runtime rejections.
+
 ## Acknowledgment
 
 - Rules read and accepted by: @kaizotrillhelm, 2026-12-01
@@ -89,4 +95,4 @@ Targets text-only field engineering, rational arithmetic, strict C99 synthesis, 
 Trained with Halo (https://github.com/whitecircle/halo). Part of one unified multi-track architecture:
 - Optimization tracks: `opt-gemma`, `opt-meta`, `opt-inkling`, `opt-nemotron`, `opt-gpt-oss`, `opt-hf`, `opt-mistral`
 - Post-training tracks: `ft-gemma`, `ft-meta`, `ft-inkling`, `ft-nemotron`, `ft-gpt-oss`, `ft-hf`, `ft-mistral`
-- Shared verification stack: AWS `us-east-2` EFA and S3 Express kit, Amazon Cedar policy checks, and the Lovable browser and CLI verification workbench.
+- Shared verification stack: AWS `us-east-2` `c7i`/`c8g` Graviton4 `0`-bit parity, S3 Gateway VPCE (`vpce-035038ca2a1c35ac5`), Bedrock `ApplyGuardrail` (`fbtig6wiwf5t`), live `20/20` (`F1 = 1.0000`) White Circle `halo-grpo` policies, and the Lovable browser and CLI verification workbench.
