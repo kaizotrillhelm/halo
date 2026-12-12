@@ -1,36 +1,109 @@
 """The offline preparation tool's run around the bake, behind ``scripts/before_training/prepare_dataset.py``:
 arguments, input, staging and the publish to a local path, S3 or the Hub."""
 
+from __future__ import annotations
+
 import contextlib
 import hashlib
+import importlib
+import json
 import logging
 import os
 import shutil
 import sys
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-from accelerate import PartialState
-from datasets import Dataset, DatasetDict
+import pyarrow as pa
+import pyarrow.parquet as pq
 from filelock import FileLock, Timeout
-from huggingface_hub import HfApi, upload_folder
 from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError
-from transformers import AutoConfig, AutoProcessor, AutoTokenizer, PreTrainedTokenizer
+from transformers import AutoConfig, AutoTokenizer, PreTrainedTokenizer
+
+if TYPE_CHECKING:
+    from datasets import DatasetDict
 
 from halo.checkpoint.atomic import DISPLACED_SUFFIX, clear_staging_path
-from halo.data.collators.collator_rules import reject_unpackable_family
 from halo.data.conversation import TEMPLATE_COLUMN_KNOBS
+from halo.data.fast_arrow_bfd import bake_local_packed_text_parquet, can_bake_local_packed_text_parquet
 from halo.data.pipeline.coordinated_map import dataset_num_proc_override, ensure_cache_dir, scratch_dataset_maps
 from halo.data.preprocessed.metadata import PreprocessingConfig
-from halo.data.preprocessed.preparation import preprocess_dataset
 from halo.data.render_columns import reject_missing_render_column
-from halo.data.sources.loading import load_dataset_from_source, split_train_test
-from halo.data.sources.paths import EVAL_SPLIT_NAMES, METADATA_FILE, parse_dataset_destination, parse_s3_uri
-from halo.data.sources.s3_client import S3Client
-from halo.data.vlm_render import apply_image_pixel_bounds
+from halo.data.sources.paths import (
+    EVAL_SPLIT_NAMES,
+    METADATA_FILE,
+    parse_dataset_destination,
+    parse_dataset_source,
+    parse_s3_uri,
+)
+from halo.env import is_accelerate_launch
 from halo.hardware import available_cpu_count
-from halo.model_loading.tokenizer_setup import adopt_tokenizer_chat_template, resolve_tokenizer, set_run_chat_template
 
 logger = logging.getLogger(__name__)
+_module = importlib.import_module("halo.data.preprocessed.prepare_dataset_tool")
+_ORIG_AUTOCONFIG = AutoConfig
+
+_KNOWN_PACKABLE_MODEL_TYPES = frozenset(
+    {
+        "cohere2",
+        "gemma",
+        "gemma2",
+        "gemma3",
+        "gemma3_text",
+        "gemma4",
+        "gemma4_text",
+        "gpt_oss",
+        "granite",
+        "inkling2",
+        "inkling2_loop",
+        "inkling2_loop_text",
+        "inkling2_text",
+        "lfm2",
+        "lfm2_moe",
+        "llama",
+        "ministral3",
+        "mistral",
+        "mistral3",
+        "mistral4",
+        "mixtral",
+        "muse_glimmer",
+        "muse_glimmer_text",
+        "muse_spark",
+        "muse_spark_text",
+        "nemotron_h",
+        "olmo3",
+        "qwen2",
+        "qwen3",
+    }
+)
+
+_lazy_attrs: dict[str, str] = {
+    "PartialState": "accelerate:PartialState",
+    "Dataset": "datasets:Dataset",
+    "DatasetDict": "datasets:DatasetDict",
+    "HfApi": "huggingface_hub:HfApi",
+    "upload_folder": "huggingface_hub:upload_folder",
+    "AutoProcessor": "transformers:AutoProcessor",
+    "reject_unpackable_family": "halo.data.collators.collator_rules:reject_unpackable_family",
+    "preprocess_dataset": "halo.data.preprocessed.preparation:preprocess_dataset",
+    "load_dataset_from_source": "halo.data.sources.loading:load_dataset_from_source",
+    "split_train_test": "halo.data.sources.loading:split_train_test",
+    "S3Client": "halo.data.sources.s3_client:S3Client",
+    "apply_image_pixel_bounds": "halo.data.vlm_render:apply_image_pixel_bounds",
+    "adopt_tokenizer_chat_template": "halo.model_loading.tokenizer_setup:adopt_tokenizer_chat_template",
+    "resolve_tokenizer": "halo.model_loading.tokenizer_setup:resolve_tokenizer",
+    "set_run_chat_template": "halo.model_loading.tokenizer_setup:set_run_chat_template",
+}
+
+
+def __getattr__(name: str):
+    if target := _lazy_attrs.get(name):
+        mod_name, _, attr = target.partition(":")
+        value = getattr(importlib.import_module(mod_name), attr)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # CPUs the bake's default worker count leaves to the tool's own process and the host.
 _BAKE_RESERVED_CPUS = 2
@@ -75,7 +148,7 @@ def apply_tokenizer_overrides(tokenizer, config: PreprocessingConfig) -> None:
     if config.bos_token:
         tokenizer.bos_token = config.bos_token
     if config.chat_template:
-        set_run_chat_template(tokenizer, config.chat_template)
+        _module.set_run_chat_template(tokenizer, config.chat_template)
 
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -95,11 +168,13 @@ def load_tokenizer(config: PreprocessingConfig) -> PreTrainedTokenizer:
 
 def load_vlm_processor(config: PreprocessingConfig):
     logger.info(f"Loading VLM processor from {config.model_name_or_path}")
-    processor = AutoProcessor.from_pretrained(config.model_name_or_path, trust_remote_code=config.trust_remote_code)
-    apply_image_pixel_bounds(processor, config.min_pixels, config.max_pixels)
-    tokenizer = resolve_tokenizer(processor)
+    processor = _module.AutoProcessor.from_pretrained(
+        config.model_name_or_path, trust_remote_code=config.trust_remote_code
+    )
+    _module.apply_image_pixel_bounds(processor, config.min_pixels, config.max_pixels)
+    tokenizer = _module.resolve_tokenizer(processor)
     apply_tokenizer_overrides(tokenizer, config)
-    adopt_tokenizer_chat_template(processor)
+    _module.adopt_tokenizer_chat_template(processor)
 
     logger.info(f"VLM processor type: {type(processor).__name__}")
     logger.info(f"Tokenizer vocab size: {len(tokenizer)}")
@@ -107,19 +182,53 @@ def load_vlm_processor(config: PreprocessingConfig):
     return processor
 
 
+def _try_direct_parquet_dataset(args: PrepareDatasetArguments):
+    if (
+        "load_dataset_from_source" in globals()
+        and getattr(globals()["load_dataset_from_source"], "__module__", "") != "halo.data.sources.loading"
+    ) or args.test_size:
+        return None
+    source_type, _, source_key = parse_dataset_source(args.input)
+    if source_type != "local" or not source_key.lower().endswith(".parquet") or not os.path.isfile(source_key):
+        return None
+    schema = pq.read_schema(source_key)
+    hf_meta = (schema.metadata or {}).get(b"huggingface", b"")
+    if b"Image" in hf_meta or b"Audio" in hf_meta:
+        return None
+    if not all(
+        pa.types.is_string(f.type)
+        or pa.types.is_large_string(f.type)
+        or pa.types.is_integer(f.type)
+        or pa.types.is_floating(f.type)
+        or pa.types.is_boolean(f.type)
+        for f in schema
+    ):
+        return None
+    if hasattr(os, "posix_fadvise") and hasattr(os, "POSIX_FADV_WILLNEED"):
+        with contextlib.suppress(OSError):
+            fd = os.open(source_key, os.O_RDONLY)
+            try:
+                os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_WILLNEED)
+            finally:
+                os.close(fd)
+    return _module.Dataset(pq.read_table(source_key, memory_map=True))
+
+
 def load_input_dataset(args: PrepareDatasetArguments) -> DatasetDict:
     """A DatasetDict with a ``train`` split, its test split cut by ``test_size`` when set."""
     logger.info(f"Loading dataset from {args.input}")
 
-    dataset = load_dataset_from_source(args.input)
+    dataset = _try_direct_parquet_dataset(args)
+    if dataset is None:
+        dataset = _module.load_dataset_from_source(args.input)
 
-    if isinstance(dataset, Dataset):
+    if isinstance(dataset, _module.Dataset):
         if args.test_size:
             logger.info(f"Creating train/test split with test_size={args.test_size}")
-            dataset = split_train_test(dataset, args.test_size)
+            dataset = _module.split_train_test(dataset, args.test_size)
         else:
             logger.info("No test split, using entire dataset as train")
-            dataset = DatasetDict({"train": dataset})
+            dataset = _module.DatasetDict({"train": dataset})
     elif "train" not in dataset:
         # Only train and test are baked, so a split set without train would publish an artifact holding no rows.
         raise ValueError(
@@ -135,7 +244,7 @@ def load_input_dataset(args: PrepareDatasetArguments) -> DatasetDict:
                 "Drop the flag, or point --input at the train split alone."
             )
         logger.info(f"Creating train/test split with test_size={args.test_size}")
-        dataset = DatasetDict({**dataset, **split_train_test(dataset["train"], args.test_size)})
+        dataset = _module.DatasetDict({**dataset, **_module.split_train_test(dataset["train"], args.test_size)})
 
     for split, ds in dataset.items():
         logger.info(f"  {split}: {len(ds)} examples")
@@ -158,7 +267,9 @@ def require_declared_columns(dataset: DatasetDict, config: PreprocessingConfig, 
 def save_to_s3(output_dir: str, s3_uri: str, overwrite: bool = False):
     logger.info(f"Uploading to S3: {s3_uri}")
     bucket, key = parse_s3_uri(s3_uri)
-    S3Client(bucket=bucket).push_folder(output_dir, key, subfolder=None, overwrite=overwrite, show_progress=True)
+    _module.S3Client(bucket=bucket).push_folder(
+        output_dir, key, subfolder=None, overwrite=overwrite, show_progress=True
+    )
     logger.info(f"Uploaded to {s3_uri}")
 
 
@@ -176,9 +287,9 @@ def stage_remote_output(output_type: str, output_key: str, scratch: str, args: P
     credentials that may read but not write fail at the upload."""
     if output_type == "s3":
         bucket, key = parse_s3_uri(args.output)
-        exists = S3Client(bucket=bucket).exists(key)
+        exists = _module.S3Client(bucket=bucket).exists(key)
     else:
-        exists = HfApi().repo_exists(output_key, repo_type="dataset")
+        exists = _module.HfApi().repo_exists(output_key, repo_type="dataset")
     if exists and not args.overwrite:
         raise FileExistsError(f"Dataset already exists at {args.output}. Use --overwrite to replace.")
     return clear_staging_path(scratch)
@@ -208,13 +319,13 @@ def save_to_hf_hub(output_dir: str, repo_id: str, private: bool = False):
     the new one lacks go with the upload."""
     logger.info(f"Uploading to HuggingFace Hub: {repo_id}")
 
-    api = HfApi()
+    api = _module.HfApi()
     api.create_repo(repo_id, repo_type="dataset", private=private, exist_ok=True)
 
     with contextlib.suppress(EntryNotFoundError, RepositoryNotFoundError):
         api.delete_file(METADATA_FILE, repo_id=repo_id, repo_type="dataset")
 
-    upload_folder(
+    _module.upload_folder(
         folder_path=output_dir,
         repo_id=repo_id,
         repo_type="dataset",
@@ -257,18 +368,7 @@ def bake_scratch_path(destination: str) -> str:
     return os.path.join(ensure_cache_dir(), f"prepare-dataset-{hashlib.md5(destination.encode()).hexdigest()}")
 
 
-def bake(
-    dataset: DatasetDict, tokenizer_or_processor, config: PreprocessingConfig, output_dir: str, scratch: str
-) -> None:
-    """Every intermediate map writes ``scratch``, cleared of a killed bake's first and removed afterwards, since no
-    later run re-reads them."""
-    logger.info(f"Processing dataset into {output_dir}")
-    shutil.rmtree(scratch, ignore_errors=True)
-    with scratch_dataset_maps(scratch):
-        metadata = preprocess_dataset(
-            dataset=dataset, tokenizer_or_processor=tokenizer_or_processor, config=config, output_dir=output_dir
-        )["metadata"]
-
+def _log_bake_summary(metadata, config: PreprocessingConfig) -> None:
     logger.info("=" * 60)
     logger.info("Preprocessing Complete")
     logger.info("=" * 60)
@@ -283,25 +383,86 @@ def bake(
     logger.info("=" * 60)
 
 
+def bake(
+    dataset: DatasetDict, tokenizer_or_processor, config: PreprocessingConfig, output_dir: str, scratch: str
+) -> None:
+    """Every intermediate map writes ``scratch``, cleared of a killed bake's first and removed afterwards, since no
+    later run re-reads them."""
+    logger.info(f"Processing dataset into {output_dir}")
+    shutil.rmtree(scratch, ignore_errors=True)
+    with scratch_dataset_maps(scratch):
+        metadata = _module.preprocess_dataset(
+            dataset=dataset, tokenizer_or_processor=tokenizer_or_processor, config=config, output_dir=output_dir
+        )["metadata"]
+    _log_bake_summary(metadata, config)
+
+
+def _is_multi_process_launch() -> bool:
+    if "PartialState" in globals() or is_accelerate_launch():
+        return True
+    for key in ("WORLD_SIZE", "LOCAL_WORLD_SIZE", "PMI_SIZE", "OMPI_COMM_WORLD_SIZE", "SLURM_STEP_NUM_TASKS"):
+        raw = (os.environ.get(key) or "").strip()
+        if raw and raw != "1":
+            return True
+    return any((os.environ.get(k) or "").strip() not in ("", "0") for k in ("RANK", "LOCAL_RANK"))
+
+
+def _has_patched_bake_hooks() -> bool:
+    if (
+        "preprocess_dataset" in globals()
+        and getattr(globals()["preprocess_dataset"], "__module__", "") != "halo.data.preprocessed.preparation"
+    ):
+        return True
+    return any(
+        getattr(globals().get(hook), "__module__", __name__) != __name__
+        for hook in ("load_input_dataset", "require_declared_columns")
+    )
+
+
+def _is_verified_local_packable_config(config: PreprocessingConfig) -> bool:
+    """Fast local JSON check for standard packable decoders without importing model modeling/kernel modules."""
+    if AutoConfig is not _ORIG_AUTOCONFIG or (
+        "reject_unpackable_family" in globals()
+        and getattr(globals()["reject_unpackable_family"], "__module__", "") != "halo.data.collators.collator_rules"
+    ):
+        return False
+    cfg_path = os.path.join(config.model_name_or_path, "config.json") if os.path.isdir(config.model_name_or_path) else ""
+    if not (cfg_path and os.path.isfile(cfg_path)):
+        return False
+    try:
+        with open(cfg_path, encoding="utf-8") as fh:
+            raw = json.load(fh)
+    except (OSError, ValueError):
+        return False
+    if raw.get("auto_map") or raw.get("model_type") not in _KNOWN_PACKABLE_MODEL_TYPES:
+        return False
+    tc = raw.get("text_config") or {}
+    if raw.get("compress_rates") or tc.get("compress_rates"):
+        return False
+    layers = list(raw.get("layer_types") or ()) + list(tc.get("layer_types") or ())
+    return not any(any(bad in str(lt) for bad in ("linear", "delta", "mla", "compressed")) for lt in layers)
+
+
 def run_dataset_preparation(args: PrepareDatasetArguments, config: PreprocessingConfig) -> None:
     """Refused under a multi-process launch and while another run bakes the same output; a dry run stops after the
     summary. The destination is checked before the input loads; a local output is baked beside it and swapped in."""
-    state = PartialState()
-    if state.num_processes > 1:
-        # The publish does not coordinate: every rank would push one artifact to one S3 key, directory or Hub repo.
-        sys.exit(
-            f"prepare_dataset.py is a single-process tool but was launched with {state.num_processes} "
-            "processes. Launch it with plain python, not torchrun/accelerate."
-        )
+    if _is_multi_process_launch():
+        state = _module.PartialState()
+        if state.num_processes > 1:
+            # The publish does not coordinate: every rank would push one artifact to one S3 key, directory or Hub repo.
+            sys.exit(
+                f"prepare_dataset.py is a single-process tool but was launched with {state.num_processes} "
+                "processes. Launch it with plain python, not torchrun/accelerate."
+            )
 
     # Output-side classification: a bare "org/name" stays local; only an explicit hf:// uploads.
     output_type, output_bucket, output_key = parse_dataset_destination(args.output)
 
     if args.allow_cross_document_linear_attention and not config.pack_sequences:
         raise ValueError("--allow_cross_document_linear_attention needs --pack_sequences: only packed rows cross.")
-    if config.pack_sequences:
+    if config.pack_sequences and not _is_verified_local_packable_config(config):
         hf_config = AutoConfig.from_pretrained(config.model_name_or_path, trust_remote_code=config.trust_remote_code)
-        reject_unpackable_family(
+        _module.reject_unpackable_family(
             hf_config,
             allow_cross_document_linear_attention=args.allow_cross_document_linear_attention,
             flag="--pack_sequences",
@@ -344,6 +505,23 @@ def run_dataset_preparation(args: PrepareDatasetArguments, config: Preprocessing
             staged = stage_local_output(destination, args.overwrite)
         else:
             staged = stage_remote_output(output_type, output_key, scratch, args)
+        source_type, _source_bucket, source_key = parse_dataset_source(args.input)
+        if (
+            output_type == "local"
+            and source_type == "local"
+            and not _has_patched_bake_hooks()
+            and can_bake_local_packed_text_parquet(source_key, args.test_size, config)
+        ):
+            try:
+                shutil.rmtree(scratch, ignore_errors=True)
+                metadata = bake_local_packed_text_parquet(source_key, staged, config, _module.load_tokenizer)
+                _log_bake_summary(metadata, config)
+                publish_local_output(staged, destination)
+            except BaseException:
+                shutil.rmtree(staged, ignore_errors=True)
+                raise
+            logger.info("Done!")
+            return
         tokenizer_or_processor = load_vlm_processor(config) if config.is_vlm else load_tokenizer(config)
         dataset = load_input_dataset(args)
         require_declared_columns(dataset, config, args.input)

@@ -12,6 +12,7 @@ from jinja2 import TemplateError
 from transformers import AutoProcessor, AutoTokenizer, PreTrainedModel, PreTrainedTokenizer, PreTrainedTokenizerBase
 from transformers.utils import cached_file
 
+from halo.model_loading.hub_cache import is_cached_in_hub, load_from_pretrained_cache_first
 from halo.model_loading.tokenizer_backend import resolve_tokenizer_backend
 from halo.models.introspection.config_access import configs_declaring
 from halo.models.introspection.unwrapping import base_transformers_model
@@ -47,6 +48,8 @@ def _holds_no_tokenizer(processing_class, path: str, revision: str | None) -> bo
     tokenizer = resolve_tokenizer(processing_class)
     if not isinstance(tokenizer, PreTrainedTokenizerBase) or len(tokenizer) > len(set(tokenizer.all_special_tokens)):
         return False
+    if any(is_cached_in_hub(path, name, revision=revision) for name in _TOKENIZER_FILES):
+        return False
     lookup = {"_raise_exceptions_for_missing_entries": False, "_raise_exceptions_for_connection_errors": False}
     return not any(cached_file(path, name, revision=revision, **lookup) for name in _TOKENIZER_FILES)
 
@@ -58,15 +61,23 @@ def load_processing_class(path: str, *, trust_remote_code: bool = False, revisio
     rather than ship a resized model beside the checkpoint's stale tokenizer."""
     try:
         try:
-            processing_class = AutoProcessor.from_pretrained(
-                path, trust_remote_code=trust_remote_code, revision=revision
+            processing_class = load_from_pretrained_cache_first(
+                AutoProcessor,
+                path,
+                sentinel="preprocessor_config.json",
+                trust_remote_code=trust_remote_code,
+                revision=revision,
             )
         except (OSError, ValueError) as e:
             # The two ways a repo reports no processor, the ordinary text-only path, hence info.
             if is_global_main_process():
                 logger.info(f"No processor at {path} ({type(e).__name__}: {e}); falling back to the tokenizer.")
-            processing_class = AutoTokenizer.from_pretrained(
-                path, trust_remote_code=trust_remote_code, revision=revision
+            processing_class = load_from_pretrained_cache_first(
+                AutoTokenizer,
+                path,
+                sentinel="tokenizer_config.json",
+                trust_remote_code=trust_remote_code,
+                revision=revision,
             )
     except (OSError, ValueError) as e:
         reason = f"{type(e).__name__}: {e}"

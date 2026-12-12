@@ -1,9 +1,9 @@
 """The SFT collator option combinations no collator or attention kernel can serve, and which rows reach
 FlashAttention's varlen kernel."""
 
+import importlib
 import logging
 
-from halo.data.turn_markers import reject_unusable_response_marker
 from halo.models.attention.selection import (
     VARLEN_ATTN_IMPLEMENTATIONS,
     declares_flash_attention,
@@ -23,6 +23,20 @@ from halo.models.segment_markers import (
 from halo.runtime.ranks import is_global_main_process
 
 logger = logging.getLogger(__name__)
+_module = importlib.import_module("halo.data.collators.collator_rules")
+
+_lazy_attrs: dict[str, str] = {
+    "reject_unusable_response_marker": "halo.data.turn_markers:reject_unusable_response_marker",
+}
+
+
+def __getattr__(name: str):
+    if target := _lazy_attrs.get(name):
+        mod_name, _, attr = target.partition(":")
+        value = getattr(importlib.import_module(mod_name), attr)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def rows_reach_varlen_kernel(
@@ -198,8 +212,9 @@ def reject_unpackable_family(model_config, *, allow_cross_document_linear_attent
     """The rules of :func:`reject_multi_document_rows` a bake can answer, for corpora training would then refuse. A bake
     fixes no backend, so the family takes its best: flash where it has one. The kernel rule reads the training host."""
     reject_compressed_kv_rows(model_config, flag)
-    attn_impl = "flash_attention_2" if declares_flash_attention(model_config) else "sdpa"
-    reject_dense_attention_rows(model_config, attn_impl, padding_free=False, packing=True)
+    if has_dense_packing_leak(model_config):
+        attn_impl = "flash_attention_2" if declares_flash_attention(model_config) else "sdpa"
+        reject_dense_attention_rows(model_config, attn_impl, padding_free=False, packing=True)
     reject_unmarked_sequence_mixer_rows(
         model_config, flag, allow_cross_document_linear_attention=allow_cross_document_linear_attention
     )
@@ -253,7 +268,7 @@ def reject_unsupported_collator_options(
     )
     _warn_dense_packed_rows(model_config, attn_impl, packing=packing)
     _warn_unmeasured_multi_document_family(model_config, multi_document=packing or padding_free)
-    reject_unusable_response_marker(
+    _module.reject_unusable_response_marker(
         tokenizer, assistant_message_template, train_on_completions_only, "select_data_collator"
     )
     if train_on_last_assistant_only and not train_on_completions_only:

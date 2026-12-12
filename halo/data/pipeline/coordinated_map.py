@@ -1,8 +1,11 @@
 """Rank-coordinated dataset map, filter, whole-dataset transform and pack: the load rank runs each operation to a
 deterministic cache file and the others load it back. Set ``HF_DATASETS_CACHE`` to a directory all ranks share."""
 
+from __future__ import annotations
+
 import contextlib
 import functools
+import importlib
 import inspect
 import logging
 import os
@@ -10,25 +13,16 @@ import shutil
 import types
 import uuid
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import datasets
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
-from datasets import Dataset, DatasetDict, load_from_disk
-from datasets import fingerprint as hf_fingerprint
-from multiprocess.reduction import ForkingPickler
-from trl.data_utils import _pack_bfd, _pack_wrapped
 
-from halo.data.pipeline.map_cache_key import (
-    map_cache_file_name,
-    packed_cache_file_name,
-    stamp_cache_key,
-    transform_cache_name,
-)
+if TYPE_CHECKING:
+    from datasets import Dataset, DatasetDict
+
 from halo.data.pipeline.rejected_rows import dataset_total_size, is_valid_example, report_rejected_rows
-from halo.data.sources.dataset_cache import publish_cached_download
 from halo.env import env_int
 from halo.hardware import available_cpu_count
 from halo.runtime.collectives import broadcast_from_rank0
@@ -37,18 +31,46 @@ from halo.runtime.filesystem import fs_aware_makedirs, is_fs_load_rank
 from halo.runtime.ranks import get_global_rank, get_local_world_size, is_local_main_process
 
 logger = logging.getLogger(__name__)
+_module = importlib.import_module("halo.data.pipeline.coordinated_map")
+
+_lazy_attrs: dict[str, str] = {
+    "datasets": "datasets",
+    "Dataset": "datasets:Dataset",
+    "DatasetDict": "datasets:DatasetDict",
+    "load_from_disk": "datasets:load_from_disk",
+    "hf_fingerprint": "datasets:fingerprint",
+    "ForkingPickler": "multiprocess.reduction:ForkingPickler",
+    "_pack_bfd": "trl.data_utils:_pack_bfd",
+    "_pack_wrapped": "trl.data_utils:_pack_wrapped",
+    "map_cache_file_name": "halo.data.pipeline.map_cache_key:map_cache_file_name",
+    "packed_cache_file_name": "halo.data.pipeline.map_cache_key:packed_cache_file_name",
+    "stamp_cache_key": "halo.data.pipeline.map_cache_key:stamp_cache_key",
+    "transform_cache_name": "halo.data.pipeline.map_cache_key:transform_cache_name",
+    "publish_cached_download": "halo.data.sources.dataset_cache:publish_cached_download",
+}
+
+
+def __getattr__(name: str):
+    if target := _lazy_attrs.get(name):
+        mod_name, sep, attr = target.partition(":")
+        mod = importlib.import_module(mod_name)
+        value = getattr(mod, attr) if sep else mod
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # Where :func:`scratch_dataset_maps` redirects coordinated operations, for its block.
 _scratch_cache_dir: str | None = None
 
 # The rows TRL's ``pack_dataset`` packs as one unit: its batched map leaves ``batch_size`` at the datasets default.
-_PACK_BATCH_ROWS = inspect.signature(Dataset.map).parameters["batch_size"].default
+_PACK_BATCH_ROWS = 1000
 
 
 def _pack_wrapped_with_document_lengths(examples: pa.Table, seq_length: int) -> pa.Table:
     """TRL's wrapped pack plus the ``seq_lengths`` its chunks lack: each row's pieces of the source documents, cut at
     document ends and at the chunk edge, summing to the row length."""
-    packed = _pack_wrapped(examples, seq_length)
+    packed = _module._pack_wrapped(examples, seq_length)
     document_ends = np.cumsum(pc.list_value_length(examples["input_ids"]).to_numpy(zero_copy_only=False))
     total = int(document_ends[-1]) if len(document_ends) else 0
     chunk_starts = np.arange(0, total, seq_length)
@@ -62,8 +84,8 @@ def _pack_wrapped_with_document_lengths(examples: pa.Table, seq_length: int) -> 
 
 
 _TRL_PACKERS = {
-    "bfd": functools.partial(_pack_bfd, on_seq_length_overflow="truncate"),
-    "bfd_split": functools.partial(_pack_bfd, on_seq_length_overflow="split"),
+    "bfd": lambda examples, seq_length: _module._pack_bfd(examples, seq_length, on_seq_length_overflow="truncate"),
+    "bfd_split": lambda examples, seq_length: _module._pack_bfd(examples, seq_length, on_seq_length_overflow="split"),
     "wrapped": _pack_wrapped_with_document_lengths,
 }
 
@@ -105,7 +127,7 @@ def _maps_in_workers(num_proc: int | None) -> bool:
 
 
 def datasets_cache_dir() -> str:
-    return os.environ.get("HF_DATASETS_CACHE") or str(datasets.config.HF_DATASETS_CACHE)
+    return os.environ.get("HF_DATASETS_CACHE") or str(_module.datasets.config.HF_DATASETS_CACHE)
 
 
 def ensure_cache_dir() -> str:
@@ -133,7 +155,7 @@ def reject_self_capturing_fn(func: Callable, num_proc: int | None, operation: st
 
 def _load_map_callable(payload: bytes, cache_key: str) -> Callable:
     """The bare callable a :class:`_PickledOnceCallable` pickled; ``cache_key`` only enters the fingerprint."""
-    return ForkingPickler.loads(payload)
+    return _module.ForkingPickler.loads(payload)
 
 
 class _PickledOnceCallable:
@@ -152,7 +174,7 @@ class _PickledOnceCallable:
     def __reduce__(self):
         if self._payload is None:
             # The pickler the pool's task queue uses, so a worker rebuilds what a per-task pickle would carry.
-            self._payload = bytes(ForkingPickler.dumps(self._fn))
+            self._payload = bytes(_module.ForkingPickler.dumps(self._fn))
         return _load_map_callable, (self._payload, self._cache_key)
 
 
@@ -182,9 +204,9 @@ def _map_with_columns_by_split(
 ) -> DatasetDict:
     """``DatasetDict.map`` per split, not ``Dataset.map``, whose ``on_mixed_types`` default turns a mixed-type column
     into JSON where ``DatasetDict.map`` raises."""
-    return DatasetDict(
+    return _module.DatasetDict(
         {
-            name: DatasetDict({name: split}).map(
+            name: _module.DatasetDict({name: split}).map(
                 fn, remove_columns=remove_columns[name], cache_file_names={name: cache_file_names[name]}, **map_kwargs
             )[name]
             for name, split in dataset.items()
@@ -213,14 +235,16 @@ def _cached_map_or_filter(
             f"op's own num_proc parameter."
         )
     reject_self_capturing_fn(fn, num_proc, operation_name)
-    cache_file_name = map_cache_file_name(operation, fn, dataset, desc, op_kwargs, cache_key_extras=cache_key_extras)
+    cache_file_name = _module.map_cache_file_name(
+        operation, fn, dataset, desc, op_kwargs, cache_key_extras=cache_key_extras
+    )
     # Wrapped after the naming, which reads the bare callable's source and closure. A coroutine function stays bare:
     # datasets' map and filter pick their async path off the callable they are handed.
     if _maps_in_workers(num_proc) and not inspect.iscoroutinefunction(fn):
         fn = _PickledOnceCallable(fn, op_kwargs.pop("fn_kwargs", None), cache_file_name)
 
     run_operation = getattr(dataset, operation)
-    if operation == "map" and isinstance(dataset, DatasetDict):
+    if operation == "map" and isinstance(dataset, _module.DatasetDict):
         by_split = _remove_columns_by_split(dataset, op_kwargs.get("remove_columns"))
         if by_split is not None:
             run_operation = functools.partial(_map_with_columns_by_split, dataset)
@@ -311,7 +335,7 @@ def coordinated_dataset_operation(
     effective_num_proc = num_proc if _maps_in_workers(num_proc) else None
     operation_kwargs = {"num_proc": effective_num_proc, "load_from_cache_file": True}
 
-    if isinstance(dataset, DatasetDict):
+    if isinstance(dataset, _module.DatasetDict):
         split_cache_names = {split: cache_file_name.replace(".arrow", f"_{split}.arrow") for split in dataset}
         operation_kwargs["cache_file_names"] = {
             split: os.path.join(cache_dir, name) for split, name in split_cache_names.items()
@@ -322,11 +346,11 @@ def coordinated_dataset_operation(
     result = run_load_rank_first(functools.partial(operation_fn, **operation_kwargs), operation_name)
 
     # HF's _fingerprint/cache_files diverge between writer and loader ranks, so stamp a rank-stable key.
-    if isinstance(dataset, DatasetDict):
+    if isinstance(dataset, _module.DatasetDict):
         for split, split_ds in result.items():
-            stamp_cache_key(split_ds, split_cache_names[split])
+            _module.stamp_cache_key(split_ds, split_cache_names[split])
     else:
-        stamp_cache_key(result, cache_file_name)
+        _module.stamp_cache_key(result, cache_file_name)
 
     return result
 
@@ -337,18 +361,18 @@ def scratch_dataset_maps(staging_dir: str):
     sit in the process-lifetime ``$TMPDIR/hf_datasets-*`` (``datasets`` has no setting, so its module-level holder is
     swapped). For work no later run re-reads, done by one process: other ranks would key elsewhere."""
     global _scratch_cache_dir
-    caching = datasets.is_caching_enabled()
-    held_temp_dir, held_cache_dir = hf_fingerprint._TEMP_DIR_FOR_TEMP_CACHE_FILES, _scratch_cache_dir
+    caching = _module.datasets.is_caching_enabled()
+    held_temp_dir, held_cache_dir = _module.hf_fingerprint._TEMP_DIR_FOR_TEMP_CACHE_FILES, _scratch_cache_dir
     os.makedirs(staging_dir)
-    hf_fingerprint._TEMP_DIR_FOR_TEMP_CACHE_FILES = types.SimpleNamespace(name=staging_dir)
+    _module.hf_fingerprint._TEMP_DIR_FOR_TEMP_CACHE_FILES = types.SimpleNamespace(name=staging_dir)
     _scratch_cache_dir = staging_dir
-    datasets.disable_caching()
+    _module.datasets.disable_caching()
     try:
         yield
     finally:
         if caching:
-            datasets.enable_caching()
-        hf_fingerprint._TEMP_DIR_FOR_TEMP_CACHE_FILES = held_temp_dir
+            _module.datasets.enable_caching()
+        _module.hf_fingerprint._TEMP_DIR_FOR_TEMP_CACHE_FILES = held_temp_dir
         _scratch_cache_dir = held_cache_dir
         try:
             shutil.rmtree(staging_dir)
@@ -367,7 +391,7 @@ def coordinated_dataset_transform(
     load rank alone, so it issues no collective."""
     run_token = broadcast_from_rank0(uuid.uuid4().hex)
     target = os.path.join(
-        ensure_cache_dir(), transform_cache_name(operation_name, dataset, cache_key_extras, run_token)
+        ensure_cache_dir(), _module.transform_cache_name(operation_name, dataset, cache_key_extras, run_token)
     )
 
     def prepare_into(tmp_path: str) -> None:
@@ -376,7 +400,7 @@ def coordinated_dataset_transform(
             transform().save_to_disk(tmp_path)
 
     def publish_and_load() -> Dataset:
-        publish_cached_download(
+        _module.publish_cached_download(
             target,
             f"{target}.lock",
             operation_name,
@@ -384,10 +408,10 @@ def coordinated_dataset_transform(
             live_fingerprint=None,
             fresh_fingerprint=lambda: None,
         )
-        return load_from_disk(target)
+        return _module.load_from_disk(target)
 
     result = run_load_rank_first(publish_and_load, operation_name)
-    stamp_cache_key(result, os.path.basename(target))
+    _module.stamp_cache_key(result, os.path.basename(target))
     return result
 
 
@@ -446,9 +470,9 @@ def coordinated_pack(
     documents = dataset.remove_columns("attention_mask") if "attention_mask" in dataset.column_names else dataset
     # Wrapped rows once packed without ``seq_lengths``: a distinct name never serves those.
     cache_strategy = "wrapped_documents" if strategy == "wrapped" else strategy
-    cache_file_name = packed_cache_file_name(documents, cache_strategy, seq_length, split)
+    cache_file_name = _module.packed_cache_file_name(documents, cache_strategy, seq_length, split)
     # Workers split the map's input contiguously at any boundary, so its rows are the batches, never the documents.
-    batch_starts = Dataset.from_dict({"batch_start": list(range(0, len(dataset), _PACK_BATCH_ROWS))})
+    batch_starts = _module.Dataset.from_dict({"batch_start": list(range(0, len(dataset), _PACK_BATCH_ROWS))})
     num_proc = max(1, min(num_proc, len(batch_starts)))  # no idle worker, and no datasets warning about one
     pack = functools.partial(
         _pack_batches, rows=documents.with_format("arrow"), seq_length=seq_length, strategy=strategy

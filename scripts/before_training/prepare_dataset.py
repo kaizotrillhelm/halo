@@ -3,6 +3,7 @@
 at startup. The flags are :class:`PreprocessingConfig`'s plus :class:`PrepareDatasetArguments`'s; a YAML file of them
 works as first argument."""
 
+import importlib
 import signal
 import sys
 
@@ -10,8 +11,21 @@ from halo.configs.parser import HaloArgumentParser
 from halo.data.preprocessed.metadata import PreprocessingConfig
 from halo.data.preprocessed.prepare_dataset_tool import PrepareDatasetArguments, bake_num_proc, run_dataset_preparation
 from halo.log import configure_cli_logging
-from halo.model_loading.tokenizer_setup import load_chat_template
 from scripts.cli_arguments import add_trust_remote_code_arg
+
+_module = importlib.import_module("scripts.before_training.prepare_dataset")
+_lazy_attrs: dict[str, str] = {
+    "load_chat_template": "halo.model_loading.tokenizer_setup:load_chat_template",
+}
+
+
+def __getattr__(name: str):
+    if target := _lazy_attrs.get(name):
+        mod_name, _, attr = target.partition(":")
+        value = getattr(importlib.import_module(mod_name), attr)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def parse_args() -> tuple[PrepareDatasetArguments, PreprocessingConfig]:
@@ -27,7 +41,7 @@ def parse_args() -> tuple[PrepareDatasetArguments, PreprocessingConfig]:
     values.setdefault("train_on_completions_only", values.get("mode", PreprocessingConfig.mode) == "chat")
     values["num_proc"] = values.get("num_proc") or bake_num_proc()
     if values.get("chat_template"):
-        values["chat_template"] = load_chat_template(values["chat_template"])
+        values["chat_template"] = _module.load_chat_template(values["chat_template"])
     return parser.parse_dict(values)
 
 

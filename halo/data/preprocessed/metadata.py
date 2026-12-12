@@ -1,6 +1,7 @@
 """The ``metadata.json`` contract of a preprocessed dataset: the recorded config, the stamp, and the checks of an
 artifact against the run."""
 
+import importlib
 import json
 import logging
 import os
@@ -9,10 +10,8 @@ from dataclasses import fields as dataclass_fields
 from datetime import UTC, datetime
 from typing import Any, Literal, get_args
 
-from huggingface_hub import hf_hub_download, is_offline_mode
 from huggingface_hub.errors import EntryNotFoundError, LocalEntryNotFoundError, RepositoryNotFoundError
 
-from halo.data.chat_render import resolve_final_turn_closers
 from halo.data.conversation import TEMPLATE_COLUMN_KNOBS
 from halo.data.preprocessed.shard_index import (
     PREPROCESSING_VERSION,
@@ -26,11 +25,29 @@ from halo.data.sources.paths import (
     reject_ambiguous_hub_source,
     s3_object_key,
 )
-from halo.data.sources.s3_dataset_store import read_control_json_with_cache
 from halo.model_loading.tokenizer_backend import TokenizerBackend
-from halo.model_loading.tokenizer_setup import load_chat_template, resolve_tokenizer
 
 logger = logging.getLogger(__name__)
+_module = importlib.import_module("halo.data.preprocessed.metadata")
+
+_lazy_attrs: dict[str, str] = {
+    "hf_hub_download": "huggingface_hub:hf_hub_download",
+    "is_offline_mode": "huggingface_hub:is_offline_mode",
+    "resolve_final_turn_closers": "halo.data.chat_render:resolve_final_turn_closers",
+    "read_control_json_with_cache": "halo.data.sources.s3_dataset_store:read_control_json_with_cache",
+    "load_chat_template": "halo.model_loading.tokenizer_setup:load_chat_template",
+    "resolve_tokenizer": "halo.model_loading.tokenizer_setup:resolve_tokenizer",
+}
+
+
+def __getattr__(name: str):
+    if target := _lazy_attrs.get(name):
+        mod_name, _, attr = target.partition(":")
+        value = getattr(importlib.import_module(mod_name), attr)
+        globals()[name] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # The mode that reads each mode-specific knob; set in the other mode, the knob is refused.
 _KNOB_MODES = {
@@ -292,7 +309,7 @@ def _read_metadata_payload(path: str, *, s3_outage_reads_absent: bool) -> dict[s
     if source_type == "s3":
         # Mirrored: an outage serves the local mirror, so a warm-cache run still reads as preprocessed.
         try:
-            return read_control_json_with_cache(bucket, s3_object_key(key, METADATA_FILE))
+            return _module.read_control_json_with_cache(bucket, s3_object_key(key, METADATA_FILE))
         except FileNotFoundError:
             return None
         except ValueError:
@@ -310,9 +327,9 @@ def _read_metadata_payload(path: str, *, s3_outage_reads_absent: bool) -> dict[s
     if source_type == "hf_hub":
         reject_ambiguous_hub_source(path)
         try:
-            local_path = hf_hub_download(hub_repo_id(path), METADATA_FILE, repo_type="dataset")
+            local_path = _module.hf_hub_download(hub_repo_id(path), METADATA_FILE, repo_type="dataset")
         except LocalEntryNotFoundError as e:
-            if is_offline_mode():
+            if _module.is_offline_mode():
                 return None
             raise ConnectionError(
                 f"The Hub could not be reached for {path}/{METADATA_FILE}, so whether the dataset is "
@@ -389,7 +406,7 @@ def _render_knob_differences(
         run_value = getattr(render_args, name)
         if name == "chat_template":
             # The config records the RESOLVED text; the run may spell the same template as a path.
-            run_value = load_chat_template(run_value) if run_value else None
+            run_value = _module.load_chat_template(run_value) if run_value else None
         if recorded[name] != run_value:
             target = mismatched if stated is None or name in stated else unstated
             target[name] = (recorded[name], run_value)
@@ -515,8 +532,8 @@ def _verify_final_turn_closers(
     bake that records no closers, which closed every such turn with the eos, and ``ValueError`` for recorded ones."""
     if not is_chat_bake((metadata.config or {}).get("mode", PreprocessingConfig.mode), metadata.is_vlm):
         return
-    tokenizer = resolve_tokenizer(run_processing_class)
-    run = resolve_final_turn_closers(tokenizer, run_eos_token_ids, template_owner=run_processing_class)
+    tokenizer = _module.resolve_tokenizer(run_processing_class)
+    run = _module.resolve_final_turn_closers(tokenizer, run_eos_token_ids, template_owner=run_processing_class)
     baked = metadata.final_turn_closer_ids
     if baked == run or (baked is None and set(run.values()) == {tokenizer.eos_token_id}):
         return
@@ -591,7 +608,7 @@ def verify_preprocessed_dataset(
     if render_args is not None:
         _verify_render_knobs(metadata, render_args)
     if run_processing_class is not None:
-        run_vocab_size = len(resolve_tokenizer(run_processing_class))
+        run_vocab_size = len(_module.resolve_tokenizer(run_processing_class))
         if run_vocab_size != metadata.tokenizer_vocab_size:
             raise ValueError(
                 f"The preprocessed rows were tokenized with a {metadata.tokenizer_vocab_size}-token vocabulary "
