@@ -188,7 +188,15 @@ def _try_gt(raw_bytes: bytes | None, probes: list[str], bt: Tokenizer, cfg: Prep
     with contextlib.suppress(Exception), _untruncated(bt):
         gt = gt_pre if gt_pre is not None else (_GT.Tokenizer.from_json(raw_bytes.decode("utf-8")) if raw_bytes is not None else None)
         if gt is not None:
-            return gt if gt.encode_batch_list(probes[:32], parallel=False) == [e.ids for e in bt.encode_batch_fast(probes[:32], add_special_tokens=False)] else None
+            if hasattr(gt, "encode_batch_list"):
+                ok = gt.encode_batch_list(probes[:32], parallel=False) == [e.ids for e in bt.encode_batch_fast(probes[:32], add_special_tokens=False)]
+                return gt if ok else None
+            if hasattr(gt, "build_pipeline") and callable(getattr(gt, "build_pipeline", None)):
+                pipe = gt.build_pipeline().source_python_strings().sink_python_awkward()
+                out = [list(x) for x in pipe.run(probes[:32])]
+                if out == [e.ids for e in bt.encode_batch_fast(probes[:32], add_special_tokens=False)]:
+                    return gt
+    return None
 
 
 def _try_parse_gt(raw_bytes: bytes | None, cfg: PreprocessingConfig) -> Any:
@@ -202,8 +210,21 @@ def _try_parse_gt(raw_bytes: bytes | None, cfg: PreprocessingConfig) -> Any:
 def _tier2_csr(texts: list[str], bt: Tokenizer, th: int, gt: Any = None, src: Any = None) -> tuple[np.ndarray, np.ndarray]:
     if gt is not None and (texts or src is not None):
         with env_pinned("RAYON_NUM_THREADS", str(th)):
-            eb = gt.encode_files(src) if src is not None else gt.encode_batch(texts, parallel=(th > 1))
-        return (fl if len(fl := np.ascontiguousarray(eb.layout.content.data.view(np.int32), dtype=np.int32)) else np.zeros(1, dtype=np.int32)), np.ascontiguousarray(eb.layout.offsets.data, dtype=np.int64)
+            if src is not None and hasattr(gt, "encode_files"):
+                eb = gt.encode_files(src)
+                return (fl if len(fl := np.ascontiguousarray(eb.layout.content.data.view(np.int32), dtype=np.int32)) else np.zeros(1, dtype=np.int32)), np.ascontiguousarray(eb.layout.offsets.data, dtype=np.int64)
+            if texts and hasattr(gt, "encode_batch"):
+                eb = gt.encode_batch(texts, parallel=(th > 1))
+                return (fl if len(fl := np.ascontiguousarray(eb.layout.content.data.view(np.int32), dtype=np.int32)) else np.zeros(1, dtype=np.int32)), np.ascontiguousarray(eb.layout.offsets.data, dtype=np.int64)
+            if texts and hasattr(gt, "build_pipeline"):
+                arr = np.asarray([], dtype=np.int32)
+                res = gt.build_pipeline().source_python_strings().sink_python_awkward().run(texts)
+                lens = np.fromiter((len(x) for x in res), dtype=np.int64, count=len(texts))
+                offs = np.empty(len(lens) + 1, dtype=np.int64)
+                offs[0] = 0
+                np.cumsum(lens, out=offs[1:])
+                flat = np.fromiter(itertools.chain.from_iterable(res), dtype=np.int32, count=int(offs[-1])) if int(offs[-1]) else arr
+                return (flat if len(flat) else np.zeros(1, dtype=np.int32)), offs
     cf, ln = [], [0]
     with _untruncated(bt), env_pinned("RAYON_NUM_THREADS", str(th)), env_pinned("TOKENIZERS_PARALLELISM", "true" if th > 1 else "false"):
         for s in range(0, len(texts), 16384):
@@ -426,11 +447,13 @@ def bake_local_packed_text_parquet(input_key: str, staged_output_dir: str, confi
         pfs = [(p, pq.ParquetFile(p)) for p in paths] if (kind == "parquet" and _GT is not None) else []
         tot_rows = sum(pf.metadata.num_rows for p, pf in pfs if _chk(pf.schema_arrow.names, config.text_field, p) >= 0)
         probes = list(itertools.islice((v for _, pf in pfs if pf.metadata.num_rows > 0 for b in pf.iter_batches(batch_size=64, columns=[config.text_field]) for v in b.column(0).to_pylist() if isinstance(v, str) and v), 32))
-        if (gt := _try_gt(raw_tj, probes, bt_l[0], config, gt_pre)) is not None:
+        if (gt := _try_gt(raw_tj, probes, bt_l[0], config, gt_pre)) is not None and hasattr(_GT, "ParquetFileSource") and hasattr(gt, "encode_files"):
+            logger.info("[fast_arrow_bfd tier] gigatoken_files model=%s", config.model_name_or_path)
             t_all, o_all = _tier2_csr([], bt_l[0], th, gt, _GT.ParquetFileSource(paths, column=config.text_field))
             schema, nbins = _run_bfd_c99(lib, t_all.ctypes.data, o_all.ctypes.data, len(o_all) - 1, config.max_length, ae, 1, eid, th, sw, apath)
         else:
             eng_own, _, _, ep = _try_c99_bpe(lib, config, raw_tj, es if isinstance(es, str) else None, th)
+            logger.info("[fast_arrow_bfd tier] c99_bpe_ep=%s gt=%s model=%s", bool(ep), _GT is not None, config.model_name_or_path)
             tot_rows, parts = 0, [g for arr, rw in _iter_arrow_chunks(kind, paths, config.text_field, th, lib) if (tot_rows := tot_rows + rw) >= 0 and (g := _enc_chunk_slabs(lib, ep, arr, th, sw, lambda: bt_l[0], -1, False, 0, False, False)) is not None]
             if parts:
                 cnv, cot, coo = ctypes.c_int32(), ctypes.c_void_p(), ctypes.c_void_p()
