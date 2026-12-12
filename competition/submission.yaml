@@ -5,8 +5,7 @@ partner_tracks:
 - modal
 - baseten
 - lovable
-title: 'TaTerToT-2-Mini: Execution-verified austere field-engineering and epistemic-abstention two-stage rank-64
-  LoRA'
+title: 'Two-stage rank-64 LoRA and offline GRPO for looped-depth engineering and abstention'
 description: Post-trains thinkingmachines/Inkling-2-Mini with Halo via Stage-1 rank-32 LoRA SFT (competition/recipes/ft-inkling.yaml)
   and Stage-2 rank-32 DAPO offline GRPO (competition/recipes/ft-inkling-stage2-offline-grpo.yaml), composed losslessly
   into a rank-64 PEFT adapter (competition/compose_peft_adapters.py) on compiler- and arithmetic-verified ALU, strict
@@ -113,7 +112,10 @@ agents:
 notes: Trained with Halo (https://github.com/whitecircle/halo) under the Halo License. Headline +14.73 percentage-point
   gain (2-decimal floor); fast smoke check `python competition/verify_invariants.py --smoke` completes within 45
   seconds inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` with `GIT_CONFIG_COUNT=1` (`safe.directory=/workspace`).
-  Part of the unified optimization, post-training, AWS us-east-2 EFA/S3 Express/Cedar, and Lovable workbench architecture.
+  Part of the unified optimization, post-training, AWS us-east-2 c7i/c8g Graviton4 0-bit parity + Bedrock ApplyGuardrail
+  (fbtig6wiwf5t), White Circle 20/20 (F1=1.0000) halo-grpo calibration, and Lovable workbench architecture. Additional
+  44-domain Nebius Token Factory SFT pilot/verification runs (ftjob-bd85d4bfee60412e8b9f74c1cdb0878c,
+  ftjob-8cffae971a89445bbc0fa0da0768fbea) were evaluated separately; submitted weights were trained natively with Halo.
 limitations: Targets text-only field engineering, rational arithmetic, strict C99 synthesis, calibrated abstention,
   and grounded technical citation instead of multimodal vision inputs.
 extra:

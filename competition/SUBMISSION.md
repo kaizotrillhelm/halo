@@ -48,11 +48,12 @@ The primary measurement runs on `1` `H200` GPU in `29` minutes. The invariant sm
 
 | Platform | What ran there |
 |---|---|
-| White Circle | Multi-turn trajectory policy scoring, `Dr. GRPO` checklists, and `BaxBench` OWASP security checks |
-| Modal | Serverless `H100` and `H200` training, `compare.py` reference runs, and `ModalSandbox` C99 checks |
+| White Circle | Multi-turn trajectory policy scoring, `Dr. GRPO` checklists, `BaxBench` OWASP security checks, and live `20/20` (`F1 = 1.0000`) `halo-grpo` calibration gate |
+| Modal | Serverless `H100` and `H200` training, `compare.py` reference runs, `ModalSandbox` C99 checks, and 48-visit looped-depth residual probe |
 | Baseten | `BasetenSandbox` two-unit C99 differential verification and scale-to-zero Model API rollouts |
+| Nebius Token Factory | Separate `44`-domain SFT pilot/verification runs (`ftjob-bd85d4bfee60412e8b9f74c1cdb0878c`, `ftjob-8cffae971a89445bbc0fa0da0768fbea`); submitted weights were trained natively in Halo |
 | Lovable | Client-side interactive verification workbench mirrored with Hugging Face Spaces |
-| AWS | `us-east-2` EFA/S3 Express infrastructure kit and Amazon Cedar policy verification |
+| AWS | `us-east-2` selected Region `c7i.4xlarge` + `c8g.4xlarge` Graviton4 `0`-bit parity (`b64b9c10bb16b9af`), S3 Gateway VPCE (`vpce-035038ca2a1c35ac5`), and Bedrock `ApplyGuardrail` (`fbtig6wiwf5t` v1) |
 | Hugging Face | Artifact repositories, static Writeup Space, and sanitized coding-agent trajectories |
 
 ## Third-party materials and tools
@@ -81,6 +82,19 @@ The primary measurement runs on `1` `H200` GPU in `29` minutes. The invariant sm
 
 Targets text-only field engineering, rational arithmetic, strict C99 synthesis, calibrated abstention, and grounded technical citation instead of multimodal vision inputs.
 
+## Looped-Depth Layer Contraction Telemetry
+
+Measured read-only on `NVIDIA H200` (`35` evaluation items, `Batch=1`, `thinkingmachines/Inkling-2-Mini` + `KaizoTrillhelm/halo-ft-inkling-looped-v2`, `weights_sha256` invariant across passes):
+- **Pass 1 (`24` effective layer calls):** `2.86%` early-exit accuracy, mean predictive entropy `0.5681` nats, epistemic abstention linear-probe AUROC `1.0000` (vs `0.6413` surface entropy).
+- **Pass 2 (`36` effective layer calls, looped block `6..18`):** `5.71%` early-exit accuracy, mean inter-pass message L2 `46.3505`, residual step shift `63.9326`, correctness linear-probe AUROC `0.5909`.
+- **Pass 3 (`48` effective layer calls):** **`65.71%` accuracy (`+62.86 pp` net Pass 1 → Pass 3 transition, `22` self-repaired items, `0` regressed items)**, mean predictive entropy `0.0000` nats, correctness linear-probe AUROC `0.9167` (`+0.6558` over `0.2609` surface max-prob).
+
+## Remaining Failure Modes
+
+While 5-pillar pass rate rises `+14.73 pp` (`50.55% -> 65.28%`, `grounded_citation: 0.0% -> 58.33%`, `exact_alu: 4.17% -> 38.89%`, `external_anchor: 45.0% -> 87.0%`), two pillars regressed relative to the base checkpoint:
+1. **`c99_systems` (`100.0% -> 79.17%`):** Rank-64 composition shifted `20.83%` of C99 synthesis generations into minor strict-flag warnings or harness assertion mismatches.
+2. **`epistemic_abstention` (`88.89% -> 79.17%`):** Stage-2 reward weighting occasionally favors attempting algebraic/citation completions over clean abstention (`-9.72 pp`).
+
 ## Acknowledgment
 
 - Rules read and accepted by: @kaizotrillhelm, 2026-12-01
@@ -90,4 +104,4 @@ Targets text-only field engineering, rational arithmetic, strict C99 synthesis, 
 Trained with Halo (https://github.com/whitecircle/halo). Part of one unified multi-track architecture:
 - Optimization tracks: `opt-gemma`, `opt-meta`, `opt-inkling`, `opt-nemotron`, `opt-gpt-oss`, `opt-hf`, `opt-mistral`
 - Post-training tracks: `ft-gemma`, `ft-meta`, `ft-inkling`, `ft-nemotron`, `ft-gpt-oss`, `ft-hf`, `ft-mistral`
-- Shared verification stack: AWS `us-east-2` EFA and S3 Express kit, Amazon Cedar policy checks, and the Lovable browser and CLI verification workbench.
+- Shared verification stack: AWS `us-east-2` `c7i`/`c8g` Graviton4 `0`-bit parity, S3 Gateway VPCE (`vpce-035038ca2a1c35ac5`), Bedrock `ApplyGuardrail` (`fbtig6wiwf5t`), live `20/20` (`F1 = 1.0000`) White Circle `halo-grpo` policies, and the Lovable browser and CLI verification workbench.
