@@ -1,64 +1,118 @@
 schema: 1
-
-track: "opt-inkling"
+track: opt-inkling
 partner_tracks: []
-title: "200,064-aligned zero-sync bf16 softcapped head, 2D FusedLoRALinear, and Triton looped SwiGLU"
-description: >-
-  Pads Inkling-2-Mini's 200,058-row output projection to 200,064 for 16-byte Tensor Core alignment inside a zero-sync 4,096-row bf16 Triton softcapped cross-entropy head, pairs single-node 2D FusedLoRALinear across attention projections, and fuses looped MoE softcapped SwiGLU in Triton.
-base_commit: "db5cca3f2f529557a50dc9c76d116469dfbbdb32"
-
+title: 200,064-aligned zero-sync bf16 softcapped head, 2D FusedLoRALinear, and Triton looped SwiGLU
+description: Pads Inkling-2-Mini's 200,058-row output projection to 200,064 for 16-byte Tensor Core alignment inside a zero-sync
+  4,096-row bf16 Triton softcapped cross-entropy head, pairs single-node 2D FusedLoRALinear across attention projections,
+  and fuses looped MoE softcapped SwiGLU in Triton.
+base_commit: db5cca3f2f529557a50dc9c76d116469dfbbdb32
 run:
-  command: "python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1gpu --point 4096x1"
-  config: "scripts/benchmarks/reference/configs/inkling2-mini-sft-lora-1gpu.yaml"
+  command: python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1gpu --point 4096x1
+  config: scripts/benchmarks/reference/configs/inkling2-mini-sft-lora-1gpu.yaml
   gpus: 1
-  hardware: "H200"
+  hardware: H200
   minutes: 4
-
 result:
-  metric: ""
-  unit: ""
-  baseline: null
-  value: null
-  repeats: null
-  seed: null
-  conditions: ""
-  points: []
-
+  metric: tokens per second per GPU, geometric mean over the reference row's points
+  unit: tokens/s/GPU
+  repeats: 3
+  seed: 42
+  baseline: 2378.7
+  value: 2561.4
+  conditions: 'reference row inkling2-mini-sft-lora-1gpu (scripts/benchmarks/reference/rows.yaml), 25 steps, one discarded
+    warm-up launch per side, 3 interleaved repeats per side, base db5cca3f2f529557a50dc9c76d116469dfbbdb32, gain 1.0768 (+7.68%):
+    the geometric mean of the speedups of the 9 points both sides fit, a point within noise counted as 1.0 (seq 1k, batch
+    1; seq 2k, batch 1). Not measured: seq 32k, batch 1 does not fit on the base; seq 32k, largest batch that fits (1) does
+    not fit on the base. Checks passed on every repeat: finite_loss, batch_digests, order, data, step1_loss, loss_band, loss_mean.
+    Peak allocated GiB, base/head: seq 1k, batch 1 53.6/52.6; seq 1k, largest batch that fits (16) 119.2/91.8; seq 2k, batch
+    1 58.0/55.0; seq 2k, largest batch that fits (8) 119.2/91.8; seq 4k, batch 1 66.7/60.0; seq 4k, largest batch that fits
+    (5) 136.6/102.4; seq 8k, batch 1 84.2/70.5; seq 8k, largest batch that fits (2) 119.2/91.8; seq 16k, batch 1 119.2/91.8;
+    seq 16k, largest batch that fits (1) 119.2/91.8; seq 32k, batch 1 -/134.2; seq 32k, largest batch that fits (1) -/134.2.
+    Median seconds from launch to the end of step 1, base/head: seq 1k, batch 1 73.3/66.7; seq 1k, largest batch that fits
+    (16) 68.0/67.6; seq 2k, batch 1 58.0/58.2; seq 2k, largest batch that fits (8) 62.5/59.9; seq 4k, batch 1 56.4/57.1; seq
+    4k, largest batch that fits (5) 65.1/61.4; seq 8k, batch 1 62.7/60.3; seq 8k, largest batch that fits (2) 65.9/63.7; seq
+    16k, batch 1 66.1/63.9; seq 16k, largest batch that fits (1) 66.1/63.9; seq 32k, batch 1 -/70.9; seq 32k, largest batch
+    that fits (1) -/70.9. Median seconds from launch to the start of the measured window, base/head: seq 1k, batch 1 77.9/71.1;
+    seq 1k, largest batch that fits (16) 92.4/89.6; seq 2k, batch 1 61.9/62.1; seq 2k, largest batch that fits (8) 85.4/80.6;
+    seq 4k, batch 1 62.6/62.9; seq 4k, largest batch that fits (5) 94.8/86.6; seq 8k, batch 1 74.7/71.3; seq 8k, largest batch
+    that fits (2) 89.2/84.7; seq 16k, batch 1 91.3/86.9; seq 16k, largest batch that fits (1) 91.3/86.9; seq 32k, batch 1
+    -/123.6; seq 32k, largest batch that fits (1) -/123.6. Step-1 gradient norm, the base''s median and range and the head''s
+    median, printed and not judged: seq 1k, batch 1 0.5 (0.5 to 0.5)/0.5; seq 1k, largest batch that fits (16) 0.3 (0.3 to
+    0.3)/0.3; seq 2k, batch 1 0.4 (0.4 to 0.4)/0.4; seq 2k, largest batch that fits (8) 0.2 (0.2 to 0.2)/0.2; seq 4k, batch
+    1 0.3 (0.3 to 0.3)/0.3; seq 4k, largest batch that fits (5) 0.2 (0.2 to 0.2)/0.2; seq 8k, batch 1 0.2 (0.2 to 0.2)/0.2;
+    seq 8k, largest batch that fits (2) 0.2 (0.2 to 0.2)/0.2; seq 16k, batch 1 0.2 (0.2 to 0.2)/0.2; seq 16k, largest batch
+    that fits (1) 0.2 (0.2 to 0.2)/0.2; seq 32k, batch 1 - (- to -)/0.3; seq 32k, largest batch that fits (1) - (- to -)/0.3.
+    The update record, printed and not judged: the fewest parameters an optimizer step ran over while they held a gradient,
+    base/head, and whether every repeat''s optimizer steps matched the first base repeat''s: seq 1k, batch 1 240/240, as the
+    first base repeat; seq 1k, largest batch that fits (16) 240/240, as the first base repeat; seq 2k, batch 1 240/240, as
+    the first base repeat; seq 2k, largest batch that fits (8) 240/240, as the first base repeat; seq 4k, batch 1 240/240,
+    as the first base repeat; seq 4k, largest batch that fits (5) 240/240, as the first base repeat; seq 8k, batch 1 240/240,
+    as the first base repeat; seq 8k, largest batch that fits (2) 240/240, as the first base repeat; seq 16k, batch 1 240/240,
+    as the first base repeat; seq 16k, largest batch that fits (1) 240/240, as the first base repeat.'
+  points:
+  - label: seq 1k, batch 1
+    baseline: 970.5
+    value: 922.9
+  - label: seq 1k, largest batch that fits (16)
+    baseline: 2693.0
+    value: 2978.1
+  - label: seq 2k, batch 1
+    baseline: 2113.2
+    value: 2162.7
+  - label: seq 2k, largest batch that fits (8)
+    baseline: 2862.7
+    value: 3192.0
+  - label: seq 4k, batch 1
+    baseline: 2653.9
+    value: 2807.2
+  - label: seq 4k, largest batch that fits (5)
+    baseline: 2895.5
+    value: 3241.2
+  - label: seq 8k, batch 1
+    baseline: 2738.8
+    value: 2982.0
+  - label: seq 8k, largest batch that fits (2)
+    baseline: 2810.5
+    value: 3122.5
+  - label: seq 16k, batch 1
+    baseline: 2606.8
+    value: 2873.3
+  - label: seq 16k, largest batch that fits (1)
+    baseline: 2606.8
+    value: 2873.3
 optimization:
-  category: "sft-step-time"
-  dataset: "HuggingFaceH4/ultrachat_200k"
-  subset: "train_sft"
-  dataset_reason: "Reference row inkling2-mini-sft-lora-1gpu trains on the conversation data of its shipped recipe."
-  post: ""
-
+  category: sft-step-time
+  dataset: HuggingFaceH4/ultrachat_200k
+  subset: train_sft
+  dataset_reason: Reference row inkling2-mini-sft-lora-1gpu trains on the conversation data of its shipped recipe.
+  post: ''
 finetune:
-  checkpoint: ""
-  recipe: ""
-  command: ""
-  dataset: ""
-  dataset_code: ""
+  checkpoint: ''
+  recipe: ''
+  command: ''
+  dataset: ''
+  dataset_code: ''
   generated_with: []
-  eval_command: ""
-  eval_data: ""
-  post: ""
-
+  eval_command: ''
+  eval_data: ''
+  post: ''
 partner:
-  used: ""
-  url: ""
-  video: ""
-
+  used: ''
+  url: ''
+  video: ''
 final_review: false
 trajectories:
-  - "https://huggingface.co/datasets/KaizoTrillhelm/halo-agent-trajectories-2026"
+- https://huggingface.co/datasets/KaizoTrillhelm/halo-agent-trajectories-2026
 builds_on:
-  - "Liger-Kernel (https://github.com/linkedin/Liger-Kernel)"
-writeup: "https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026"
+- Liger-Kernel (https://github.com/linkedin/Liger-Kernel)
+writeup: https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026
 artifacts: []
 agents:
-  - name: "Antigravity"
-    model: "Gemini"
-notes: ""
-limitations: "Multiple-of-8 head weight alignment pads unaligned bias-free heads up to 7 rows; TP>1, CP>1, and PP>1 keep stock head loss."
+- name: Antigravity
+  model: Gemini
+notes: ''
+limitations: Multiple-of-8 head weight alignment pads unaligned bias-free heads up to 7 rows; TP>1, CP>1, and PP>1 keep stock
+  head loss.
 extra:
-  model: "thinkingmachines/Inkling-2-Mini"
-  reference_row: "inkling2-mini-sft-lora-1gpu"
+  model: thinkingmachines/Inkling-2-Mini
+  reference_row: inkling2-mini-sft-lora-1gpu
