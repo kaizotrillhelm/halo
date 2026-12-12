@@ -19,7 +19,7 @@ In `halo/kernels/gemma4_rope.py` and `halo/models/families/gemma4.py`, `apply_ro
 
 ## Result
 
-Pending full 12-point `compare.py run gemma4-26b-a4b-sft-ep2` measurement on 2× H200 (`final_review: false`).
+Warm-GPU 3-repeat interleaved `compare.py run gemma4-26b-a4b-sft-ep2` on 2× H200 (seed 42) gives a `1.1393×` geometric-mean speedup: `5494.2` → `6259.5` tokens/s/GPU, with the 8k/16k/32k points fitting on neither side.
 
 ## How to reproduce
 

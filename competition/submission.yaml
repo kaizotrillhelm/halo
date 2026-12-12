@@ -102,5 +102,5 @@ notes: ''
 limitations: Head compaction skips prompt (-100) positions and adds no speedup when every position is supervised at small
   vocabulary sizes; TP>1, CP>1, PP>1, DFT, and label-smoothed SFT keep the stock forward.
 extra:
-  model: google/gemma-4-26B-A4B-it
-  reference_row: gemma4-26b-a4b-sft-ep2
+  model: "google/gemma-4-26B-A4B-it"
+  reference_row: "gemma4-26b-a4b-sft-ep2"
