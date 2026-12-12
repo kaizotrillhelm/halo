@@ -102,7 +102,7 @@ partner:
   video: ''
 final_review: false
 trajectories:
-- https://huggingface.co/datasets/KaizoTrillhelm/halo-agent-trajectories-2026
+- https://huggingface.co/datasets/KaizoTrillhelm/halo-competition-2026-trajectories
 builds_on:
 - Liger-Kernel (https://github.com/linkedin/Liger-Kernel)
 writeup: https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026
