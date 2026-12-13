@@ -448,8 +448,9 @@ def bake_local_packed_text_parquet(input_key: str, staged_output_dir: str, confi
     if (res := resolve_local_text_shards(input_key)) is None:
         raise FileNotFoundError(f"No readable Parquet, JSONL, or Arrow shards at {input_key}")
     (kind, paths), th, sw, (tj, tc_p) = res, resolve_worker_threads(config.num_proc), 0, _hub_tok_pair(config.model_name_or_path, getattr(config, "model_revision", None))
-    raw_tj, tc = (Path(tj).read_bytes() if (tj and os.path.isfile(tj)) else None), (json.loads(Path(tc_p).read_text(encoding="utf-8")) if (tc_p and os.path.isfile(tc_p)) else None)
-    unp = bool(raw_tj is not None and tc is not None and not tc.get("auto_map") and getattr(tokenizer_loader, "__name__", "") == "load_tokenizer")
+    tj_ok = bool(tj and os.path.isfile(tj))
+    tc = json.loads(Path(tc_p).read_text(encoding="utf-8")) if (tc_p and os.path.isfile(tc_p)) else None
+    unp = bool(tj_ok and tc is not None and not tc.get("auto_map") and getattr(tokenizer_loader, "__name__", "") == "load_tokenizer")
     es = (er.get("content") if isinstance(er := tc.get("eos_token"), dict) else er) if unp else None
     tdir, aname = os.path.join(staged_output_dir, "train"), "data-00000-of-00001.arrow"
     os.makedirs(tdir, exist_ok=True)
@@ -457,10 +458,11 @@ def bake_local_packed_text_parquet(input_key: str, staged_output_dir: str, confi
     logger.info("[tokenizing and packing train] Main (rank 0)...")
     fused_ok = False
     if unp and kind == "parquet":
-        fused_ok, tot_rows, nbins, vsz, _, fused_lg = try_fused_c99_parquet_bake(paths, raw_tj, tc, es if isinstance(es, str) else None, config, th, apath)
+        fused_ok, tot_rows, nbins, vsz, _, fused_lg = try_fused_c99_parquet_bake(paths, None, tc, es if isinstance(es, str) else None, config, th, apath, tj_path=tj)
         if fused_ok:
             schema = build_packed_hf_arrow_schema(fused_lg)
     if not fused_ok:
+        raw_tj = Path(tj).read_bytes() if tj_ok else None
         with ThreadPoolExecutor(max_workers=3) as pool:
             f_lib = pool.submit(load_c99_bfd_library)
             f_tok = pool.submit(Tokenizer.from_file if unp else tokenizer_loader, tj if unp else config)
