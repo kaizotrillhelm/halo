@@ -217,6 +217,24 @@ int32_t locate_vm_c99(const uint8_t *r, size_t n, size_t *v0, size_t *v1, size_t
     return (*v1 && *m1) ? 0 : -1;
 }
 
+size_t minify_json_c99(const uint8_t *src, size_t n, uint8_t *dst) {
+    size_t o = 0;
+    int ins = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint8_t c = src[i];
+        if (ins) {
+            dst[o++] = c;
+            if (c == '\\' && i + 1u < n) { dst[o++] = src[++i]; }
+            else if (c == '"') { ins = 0; }
+        } else {
+            if (c == ' ' || c == '\n' || c == '\r' || c == '\t') continue;
+            dst[o++] = c;
+            if (c == '"') ins = 1;
+        }
+    }
+    return o;
+}
+
 /* ---------------- Radix-3 Parallel BFD Planner & Arrow IPC Scatter ---------------- */
 typedef struct { uint64_t l0, l1[32], l2[2048]; } Radix3;
 static inline void r3_set(Radix3 *t, int32_t cap) {
@@ -890,6 +908,7 @@ def load_fused_c99_library() -> ctypes.CDLL | None:
             ("acquire_slab_64", [sz], vp),
             ("release_slab_64", [vp], None),
             ("locate_vm_c99", [vp, sz, psz, psz, psz, psz], i32),
+            ("minify_json_c99", [vp, sz, vp], sz),
             ("plan_bfd_c99", [vp, i32, i32, i32, i32, i32, i32, i32, pi32, pi64], vp),
             ("execute_bfd_scatter_c99", [vp, vp, vp, i32, i32, i32, cp_t, vp, i64, pvp], i32),
             (
@@ -1109,6 +1128,81 @@ def _decode_pq_to_awkward_str(
         lib.free_pq_multi_c99(res_p)
 
 
+_prefetch_lock = threading.Lock()
+_prefetch_slot: dict[str, Any] = {}
+
+
+def _try_load_cached_c99_fast() -> ctypes.CDLL | None:
+    """Return cached C99 library immediately if already loaded or compiled on disk (never blocks on gcc)."""
+    if (lib := _fused_state.get("lib")) is not None:
+        return lib
+    cc = next((f for c in ("cc", "gcc", "clang") if (f := shutil.which(c))), None)
+    if cc is None:
+        return None
+    arch = os.uname().machine.lower()
+    digest = hashlib.sha256((_C99_FUSED_SRC + arch + cc + "-O2").encode("utf-8")).hexdigest()[:16]
+    if os.path.isfile(f"/tmp/halo_fused_c99_{digest}.so"):
+        return load_fused_c99_library()
+    return None
+
+
+def _load_gt_minified(raw_tj: bytes) -> Any:
+    """Minify pretty-printed tokenizer.json in C99 (~5 ms) and parse directly via gigatoken_rs.load_hf_json."""
+    if _GT is None:
+        return None
+    payload: bytes = raw_tj
+    lib = _try_load_cached_c99_fast()
+    if lib is not None and len(raw_tj) > 4096:
+        src_np = np.frombuffer(raw_tj, dtype=np.uint8)
+        dst_np = np.empty(len(raw_tj), dtype=np.uint8)
+        out_len = int(
+            lib.minify_json_c99(
+                ctypes.c_void_p(src_np.ctypes.data),
+                len(raw_tj),
+                ctypes.c_void_p(dst_np.ctypes.data),
+            )
+        )
+        if 0 < out_len < len(raw_tj):
+            payload = dst_np[:out_len].tobytes()
+    rs = getattr(_GT, "gigatoken_rs", None)
+    if rs is not None and hasattr(rs, "load_hf_json"):
+        return rs.load_hf_json(payload)
+    return _GT.Tokenizer.from_json(payload)
+
+
+def prefetch_gt_tokenizer_async(tj_path: str) -> None:
+    """Kick off background C99 JSON minification + gigatoken_rs.load_hf_json at entry to run_dataset_preparation."""
+    if _GT is None or _AK is None or not tj_path or not os.path.isfile(tj_path):
+        return
+    box: dict[str, Any] = {"path": tj_path, "raw": None, "gt": None, "done": threading.Event()}
+
+    def _run() -> None:
+        try:
+            raw = Path(tj_path).read_bytes()
+            box["raw"] = raw
+            box["gt"] = _load_gt_minified(raw)
+        except Exception:
+            box["gt"] = None
+        finally:
+            box["done"].set()
+
+    th = threading.Thread(target=_run, daemon=True)
+    with _prefetch_lock:
+        _prefetch_slot.clear()
+        _prefetch_slot["box"] = box
+    th.start()
+
+
+def _pop_prefetched_gt(tj_path: str | None) -> dict[str, Any] | None:
+    if not tj_path:
+        return None
+    with _prefetch_lock:
+        box = _prefetch_slot.pop("box", None)
+    if box is not None and box.get("path") == tj_path:
+        return box
+    return None
+
+
 def try_fused_c99_parquet_bake(
     paths: list[str],
     raw_tj: bytes | None,
@@ -1119,7 +1213,7 @@ def try_fused_c99_parquet_bake(
     apath: str,
     tj_path: str | None = None,
 ) -> tuple[bool, int, int, int, int, bool]:
-    """Run overlapped GT load + C99 Parquet decode -> zero-copy Awkward BPE -> C99 Radix-3 BFD mmap Arrow IPC.
+    """Run overlapped minified GT load + C99 Parquet decode -> zero-copy Awkward BPE -> C99 Radix-3 BFD mmap Arrow IPC.
 
     Returns ``(ok, tot_rows, nbins, vsz, eid, large_list)``.
     """
@@ -1127,19 +1221,26 @@ def try_fused_c99_parquet_bake(
     if _GT is None or _AK is None or not has_tj or tc is None or config.max_length > 131072:
         return (False, 0, 0, 0, 0, False)
 
-    # Launch gigatoken load + C99 lib load IMMEDIATELY so they overlap with Parquet plan & JSON skeleton verify.
-    pq_th = max(1, th - 1) if th > 2 else th
+    prefetched = _pop_prefetched_gt(tj_path)
+    # Leave physical core headroom so C99 Parquet decode finishes behind f_gt without hyperthread contention.
+    pq_th = max(1, th // 2) if th >= 8 else max(1, th - 1) if th > 2 else th
     with env_pinned("RAYON_NUM_THREADS", str(th)):
         with ThreadPoolExecutor(max_workers=3) as pool:
-            f_gt = (
-                pool.submit(_GT.Tokenizer, tj_path)
-                if (tj_path and os.path.isfile(tj_path))
-                else pool.submit(_GT.Tokenizer.from_json, raw_tj)
-            )
+            if prefetched is not None:
+                f_gt = None
+            elif raw_tj is not None:
+                f_gt = pool.submit(_load_gt_minified, raw_tj)
+            else:
+                def _read_and_load(p: str) -> tuple[bytes, Any]:
+                    b = Path(p).read_bytes()
+                    return b, _load_gt_minified(b)
+                f_gt = pool.submit(_read_and_load, tj_path)
             f_lib = pool.submit(load_fused_c99_library)
             pq_ok, tot_rows, chunks = inspect_parquet_c99_plan(paths, config.text_field)
             if not pq_ok or tot_rows == 0 or not chunks:
                 return (False, 0, 0, 0, 0, False)
+            if raw_tj is None:
+                raw_tj = prefetched.get("raw") if prefetched is not None else None
             if raw_tj is None and tj_path:
                 raw_tj = Path(tj_path).read_bytes()
             lib = f_lib.result()
@@ -1152,10 +1253,15 @@ def try_fused_c99_parquet_bake(
             if isinstance(es, str) and eid0 is None:
                 return (False, 0, 0, 0, 0, False)
 
-            logger.info("[fast_arrow_bfd tier] fused_c99_parquet_v2 model=%s", config.model_name_or_path)
+            logger.info("[fast_arrow_bfd tier] fused_c99_parquet_v4 model=%s", config.model_name_or_path)
             decoded = _decode_pq_to_awkward_str(paths, chunks, pq_th, lib)
             try:
-                gt = f_gt.result()
+                if prefetched is not None:
+                    prefetched["done"].wait()
+                    gt = prefetched["gt"]
+                else:
+                    gt_res = f_gt.result() if f_gt is not None else None
+                    gt = gt_res[1] if isinstance(gt_res, tuple) else gt_res
             except Exception:
                 gt = None
 
@@ -1177,10 +1283,10 @@ def try_fused_c99_parquet_bake(
     drop_box: list[Any] = [ak_str, _buf, _offs, decoded]
     del ak_str, _buf, _offs, decoded
 
-    def _drop_bufs() -> None:
-        drop_box.clear()
+    def _drop_bufs(box: list[Any]) -> None:
+        box.clear()
 
-    drop_th = threading.Thread(target=_drop_bufs, daemon=True)
+    drop_th = threading.Thread(target=_drop_bufs, args=(drop_box,), daemon=True)
     drop_th.start()
 
     lay = ak_out.layout
@@ -1240,8 +1346,11 @@ def try_fused_c99_parquet_bake(
         len(hdr) if hdr else -1,
         ob,
     )
-    drop_th.join()
     if rc != 0:
+        drop_th.join()
         raise RuntimeError(f"C99 Radix-3 BFD scatter failed: rc={rc}")
+    # Release ~360 MB token output buffers asynchronously so munmap does not stall artifact publish.
+    out_box: list[Any] = [ak_out, o_np, t_np]
     del ak_out, o_np, t_np
+    threading.Thread(target=_drop_bufs, args=(out_box,), daemon=True).start()
     return (True, tot_rows, nb if hdr else 0, vsz, eid, lg)

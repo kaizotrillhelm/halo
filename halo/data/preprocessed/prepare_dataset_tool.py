@@ -30,6 +30,7 @@ from halo.data.fast_arrow_bfd import (
     bake_local_packed_text_parquet,
     can_bake_local_packed_text_parquet,
 )
+from halo.data.pipeline._alchemist_fused_c99 import prefetch_gt_tokenizer_async
 from halo.data.pipeline.coordinated_map import dataset_num_proc_override, ensure_cache_dir, scratch_dataset_maps
 from halo.data.preprocessed.metadata import PreprocessingConfig
 from halo.data.render_columns import reject_missing_render_column
@@ -458,6 +459,22 @@ def _is_verified_local_packable_config(config: PreprocessingConfig) -> bool:
 def run_dataset_preparation(args: PrepareDatasetArguments, config: PreprocessingConfig) -> None:
     """Refused under a multi-process launch and while another run bakes the same output; a dry run stops after the
     summary. The destination is checked before the input loads; a local output is baked beside it and swapped in."""
+    if (
+        not args.dry_run
+        and not config.is_vlm
+        and config.mode == "text"
+        and config.pack_sequences
+        and config.packing_strategy == "bfd"
+        and config.tokenizer_backend == "hf"
+        and config.num_shards == 1
+        and not config.train_on_completions_only
+        and args.test_size is None
+    ):
+        tj_early = _resolve_hf_cache_file(
+            config.model_name_or_path, "tokenizer.json", getattr(config, "model_revision", None)
+        )
+        if tj_early:
+            prefetch_gt_tokenizer_async(tj_early)
     if _is_multi_process_launch():
         state = _module.PartialState()
         if state.num_processes > 1:
