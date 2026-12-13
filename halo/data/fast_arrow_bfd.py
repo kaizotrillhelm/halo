@@ -29,6 +29,7 @@ import pyarrow.parquet as pq
 from huggingface_hub import hf_hub_download
 from tokenizers import Tokenizer
 
+from halo.data.pipeline._alchemist_fused_c99 import build_packed_ipc_header_fast, try_fused_c99_parquet_bake
 from halo.data.preprocessed.metadata import PreprocessedDatasetMetadata, PreprocessingConfig
 from halo.data.sources.paths import METADATA_FILE
 from halo.env import env_pinned
@@ -161,16 +162,8 @@ def build_packed_hf_arrow_schema(large: bool) -> pa.Schema:
 
 
 def _ipc_hdr(schema: pa.Schema, lg: bool, nb: int, nt: int, ni: int) -> bytes:
-    ic, sk = (pa.LargeListArray if lg else pa.ListArray).from_arrays(pa.array([0] * 1008 + [2003], type=pa.int64() if lg else pa.int32()), pa.array([1] * 2003, type=pa.int32())), pa.BufferOutputStream()
-    with pa.ipc.new_stream(sk, schema) as w:
-        w.write_batch(pa.RecordBatch.from_arrays([ic, pa.ListArray.from_arrays(pa.array([0] * 1008 + [3001], type=pa.int32()), pa.array([1] * 3001, type=pa.int32()))], schema=schema))
-    rbo = 8 + struct.unpack_from("<i", raw := sk.getvalue().to_pybytes(), 4)[0]
-    ly = [(x, y, z, iob := (x + 1) * (8 if lg else 4), ivo := (iob + 7) & ~7, ivb := y * 4, soo := ivo + ((ivb + 7) & ~7), sob := (x + 1) * 4, svo := soo + ((sob + 7) & ~7), svb := z * 4, svo + ((svb + 7) & ~7)) for x, y, z in ((1008, 2003, 3001), (nb, nt, ni))]
-    mp, hdr, p = {struct.pack("<q", a): struct.pack("<q", b) for a, b in zip(*ly, strict=True)}, bytearray(raw[rbo : rbo + 8 + struct.unpack_from("<i", raw, rbo + 4)[0]]), 8
-    while p + 8 <= len(hdr):
-        hit = (k := bytes(hdr[p : p + 8])) in mp
-        hdr[p : p + (8 if hit else 0)], p = (mp[k] if hit else b""), p + (8 if hit else 4)
-    return raw[:rbo] + bytes(hdr)
+    del schema
+    return build_packed_ipc_header_fast(lg, nb, nt, ni)
 
 
 @contextlib.contextmanager
@@ -458,49 +451,57 @@ def bake_local_packed_text_parquet(input_key: str, staged_output_dir: str, confi
     raw_tj, tc = (Path(tj).read_bytes() if (tj and os.path.isfile(tj)) else None), (json.loads(Path(tc_p).read_text(encoding="utf-8")) if (tc_p and os.path.isfile(tc_p)) else None)
     unp = bool(raw_tj is not None and tc is not None and not tc.get("auto_map") and getattr(tokenizer_loader, "__name__", "") == "load_tokenizer")
     es = (er.get("content") if isinstance(er := tc.get("eos_token"), dict) else er) if unp else None
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        f_lib = pool.submit(load_c99_bfd_library)
-        f_tok = pool.submit(Tokenizer.from_file if unp else tokenizer_loader, tj if unp else config)
-        f_gt = pool.submit(_try_parse_gt, raw_tj, config) if unp else None
-        lib, bt_obj = f_lib.result(), f_tok.result()
-        gt_pre = f_gt.result() if f_gt is not None else None
-    if unp and (es is None or bt_obj.token_to_id(es) is not None):
-        bt_l, vsz, eid0 = [bt_obj], max(bt_obj.get_vocab_size(True), max((int(k) + 1 for k in (tc.get("added_tokens_decoder") or {})), default=0)), (bt_obj.token_to_id(es) if isinstance(es, str) else None)
-    else:
-        if (bt0 := getattr(tok := (tokenizer_loader(config) if unp else bt_obj), "_tokenizer", None) or getattr(tok, "backend_tokenizer", None)) is None:
-            raise TypeError(f"Fast text bake requires a fast tokenizer backend, got {type(tok).__name__}")
-        bt_l, vsz, eid0, raw_tj = [bt0], len(tok), tok.eos_token_id, raw_tj or (bt0.to_str().encode() if type(getattr(tok, "_wrapped", tok)).__module__.startswith("transformers.") else None)
-    ae, eid, tdir, aname, _ = bool(config.append_eos and eid0 is not None), int(eid0 or 0), os.path.join(staged_output_dir, "train"), "data-00000-of-00001.arrow", os.makedirs(os.path.join(staged_output_dir, "train"), exist_ok=True)
-    apath, schema, tot_rows, nbins = os.path.join(tdir, aname), build_packed_hf_arrow_schema(False), 0, 0
+    tdir, aname = os.path.join(staged_output_dir, "train"), "data-00000-of-00001.arrow"
+    os.makedirs(tdir, exist_ok=True)
+    apath, schema, tot_rows, nbins, vsz = os.path.join(tdir, aname), build_packed_hf_arrow_schema(False), 0, 0, 0
     logger.info("[tokenizing and packing train] Main (rank 0)...")
-    if lib is not None and config.max_length <= 131072:
-        pfs = [(p, pq.ParquetFile(p)) for p in paths] if (kind == "parquet" and _GT is not None) else []
-        tot_rows = sum(pf.metadata.num_rows for p, pf in pfs if _chk(pf.schema_arrow.names, config.text_field, p) >= 0)
-        probes = list(itertools.islice((v for _, pf in pfs if pf.metadata.num_rows > 0 for b in pf.iter_batches(batch_size=64, columns=[config.text_field]) for v in b.column(0).to_pylist() if isinstance(v, str) and v), 32))
-        if (gt := _try_gt(raw_tj, probes, bt_l[0], config, gt_pre)) is not None and hasattr(_GT, "ParquetFileSource") and hasattr(gt, "encode_files"):
-            logger.info("[fast_arrow_bfd tier] gigatoken_files model=%s", config.model_name_or_path)
-            t_all, o_all = _tier2_csr([], bt_l[0], th, gt, _GT.ParquetFileSource(paths, column=config.text_field))
-            schema, nbins = _run_bfd_c99(lib, t_all.ctypes.data, o_all.ctypes.data, len(o_all) - 1, config.max_length, ae, 1, eid, th, sw, apath)
-        elif gt is not None and kind == "parquet" and hasattr(gt, "build_pipeline"):
-            logger.info("[fast_arrow_bfd tier] gigatoken_awkward_parquet model=%s", config.model_name_or_path)
-            tx_all = [t for p in paths for t in pq.read_table(p, columns=[config.text_field], use_threads=(th > 1)).column(0).to_pylist() if isinstance(t, str) and t]
-            if tx_all:
-                t_all, o_all = _tier2_csr(tx_all, bt_l[0], th, gt)
-                schema, nbins = _run_bfd_c99(lib, t_all.ctypes.data, o_all.ctypes.data, len(o_all) - 1, config.max_length, ae, 1, eid, th, sw, apath)
+    fused_ok = False
+    if unp and kind == "parquet":
+        fused_ok, tot_rows, nbins, vsz, _, fused_lg = try_fused_c99_parquet_bake(paths, raw_tj, tc, es if isinstance(es, str) else None, config, th, apath)
+        if fused_ok:
+            schema = build_packed_hf_arrow_schema(fused_lg)
+    if not fused_ok:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f_lib = pool.submit(load_c99_bfd_library)
+            f_tok = pool.submit(Tokenizer.from_file if unp else tokenizer_loader, tj if unp else config)
+            f_gt = pool.submit(_try_parse_gt, raw_tj, config) if unp else None
+            lib, bt_obj = f_lib.result(), f_tok.result()
+            gt_pre = f_gt.result() if f_gt is not None else None
+        if unp and (es is None or bt_obj.token_to_id(es) is not None):
+            bt_l, vsz, eid0 = [bt_obj], max(bt_obj.get_vocab_size(True), max((int(k) + 1 for k in (tc.get("added_tokens_decoder") or {})), default=0)), (bt_obj.token_to_id(es) if isinstance(es, str) else None)
         else:
-            eng_own, _, _, ep = _try_c99_bpe(lib, config, raw_tj, es if isinstance(es, str) else None, th)
-            logger.info("[fast_arrow_bfd tier] c99_bpe_ep=%s gt=%s model=%s", bool(ep), _GT is not None, config.model_name_or_path)
-            tot_rows, parts = 0, [g for arr, rw in _iter_arrow_chunks(kind, paths, config.text_field, th, lib) if (tot_rows := tot_rows + rw) >= 0 and (g := _enc_chunk_slabs(lib, ep, arr, th, sw, lambda: bt_l[0], -1, False, 0, False, False)) is not None]
-            if parts:
-                cnv, cot, coo = ctypes.c_int32(), ctypes.c_void_p(), ctypes.c_void_p()
-                if (nc := len(parts)) > 1 and lib.concat_csr_c99(nc, (ctypes.c_void_p * nc)(*(p[0].addr for p in parts)), (ctypes.c_void_p * nc)(*(p[1].addr for p in parts)), (ctypes.c_int32 * nc)(*(p[3] for p in parts)), sw, ctypes.byref(cnv), ctypes.byref(cot), ctypes.byref(coo)) != 0:
-                    raise RuntimeError("C99 CSR chunk concatenation failed")
-                t_all, o_all, nv_all, _ = (parts[0][0], parts[0][1], parts[0][3], None) if nc == 1 else (_Slab(lib, cot.value), _Slab(lib, coo.value), int(cnv.value), parts.clear())
-                schema, nbins = _run_bfd_c99(lib, t_all.addr, o_all.addr, nv_all, config.max_length, ae, 0, eid, th, sw, apath)
-    elif (txs := [t for arr, rw in _iter_arrow_chunks(kind, paths, config.text_field, th, None) if (tot_rows := tot_rows + rw) >= 0 for t in arr.to_pylist() if isinstance(t, str) and t]) and len((cp := _compact_np(*_tier2_csr(txs, bt_l[0], th, _try_gt(raw_tj, txs[:32], bt_l[0], config, gt_pre)), ae, eid, config.max_length, 2))[1]) > 1:
-        ic, sc = pack_bfd_numpy_arrow(cp[0], cp[1], config.max_length, PACK_BATCH_ROWS)
-        schema, nbins = build_packed_hf_arrow_schema(pa.types.is_large_list(ic.type)), len(ic)
-        _write_ipc(apath, pa.Table.from_batches([pa.RecordBatch.from_arrays([ic, sc], schema=schema)], schema=schema))
+            if (bt0 := getattr(tok := (tokenizer_loader(config) if unp else bt_obj), "_tokenizer", None) or getattr(tok, "backend_tokenizer", None)) is None:
+                raise TypeError(f"Fast text bake requires a fast tokenizer backend, got {type(tok).__name__}")
+            bt_l, vsz, eid0, raw_tj = [bt0], len(tok), tok.eos_token_id, raw_tj or (bt0.to_str().encode() if type(getattr(tok, "_wrapped", tok)).__module__.startswith("transformers.") else None)
+        ae, eid = bool(config.append_eos and eid0 is not None), int(eid0 or 0)
+        if lib is not None and config.max_length <= 131072:
+            pfs = [(p, pq.ParquetFile(p)) for p in paths] if (kind == "parquet" and _GT is not None) else []
+            tot_rows = sum(pf.metadata.num_rows for p, pf in pfs if _chk(pf.schema_arrow.names, config.text_field, p) >= 0)
+            probes = list(itertools.islice((v for _, pf in pfs if pf.metadata.num_rows > 0 for b in pf.iter_batches(batch_size=64, columns=[config.text_field]) for v in b.column(0).to_pylist() if isinstance(v, str) and v), 32))
+            if (gt := _try_gt(raw_tj, probes, bt_l[0], config, gt_pre)) is not None and hasattr(_GT, "ParquetFileSource") and hasattr(gt, "encode_files"):
+                logger.info("[fast_arrow_bfd tier] gigatoken_files model=%s", config.model_name_or_path)
+                t_all, o_all = _tier2_csr([], bt_l[0], th, gt, _GT.ParquetFileSource(paths, column=config.text_field))
+                schema, nbins = _run_bfd_c99(lib, t_all.ctypes.data, o_all.ctypes.data, len(o_all) - 1, config.max_length, ae, 1, eid, th, sw, apath)
+            elif gt is not None and kind == "parquet" and hasattr(gt, "build_pipeline"):
+                logger.info("[fast_arrow_bfd tier] gigatoken_awkward_parquet model=%s", config.model_name_or_path)
+                tx_all = [t for p in paths for t in pq.read_table(p, columns=[config.text_field], use_threads=(th > 1)).column(0).to_pylist() if isinstance(t, str) and t]
+                if tx_all:
+                    t_all, o_all = _tier2_csr(tx_all, bt_l[0], th, gt)
+                    schema, nbins = _run_bfd_c99(lib, t_all.ctypes.data, o_all.ctypes.data, len(o_all) - 1, config.max_length, ae, 1, eid, th, sw, apath)
+            else:
+                eng_own, _, _, ep = _try_c99_bpe(lib, config, raw_tj, es if isinstance(es, str) else None, th)
+                logger.info("[fast_arrow_bfd tier] c99_bpe_ep=%s gt=%s model=%s", bool(ep), _GT is not None, config.model_name_or_path)
+                tot_rows, parts = 0, [g for arr, rw in _iter_arrow_chunks(kind, paths, config.text_field, th, lib) if (tot_rows := tot_rows + rw) >= 0 and (g := _enc_chunk_slabs(lib, ep, arr, th, sw, lambda: bt_l[0], -1, False, 0, False, False)) is not None]
+                if parts:
+                    cnv, cot, coo = ctypes.c_int32(), ctypes.c_void_p(), ctypes.c_void_p()
+                    if (nc := len(parts)) > 1 and lib.concat_csr_c99(nc, (ctypes.c_void_p * nc)(*(p[0].addr for p in parts)), (ctypes.c_void_p * nc)(*(p[1].addr for p in parts)), (ctypes.c_int32 * nc)(*(p[3] for p in parts)), sw, ctypes.byref(cnv), ctypes.byref(cot), ctypes.byref(coo)) != 0:
+                        raise RuntimeError("C99 CSR chunk concatenation failed")
+                    t_all, o_all, nv_all, _ = (parts[0][0], parts[0][1], parts[0][3], None) if nc == 1 else (_Slab(lib, cot.value), _Slab(lib, coo.value), int(cnv.value), parts.clear())
+                    schema, nbins = _run_bfd_c99(lib, t_all.addr, o_all.addr, nv_all, config.max_length, ae, 0, eid, th, sw, apath)
+        elif (txs := [t for arr, rw in _iter_arrow_chunks(kind, paths, config.text_field, th, None) if (tot_rows := tot_rows + rw) >= 0 for t in arr.to_pylist() if isinstance(t, str) and t]) and len((cp := _compact_np(*_tier2_csr(txs, bt_l[0], th, _try_gt(raw_tj, txs[:32], bt_l[0], config, gt_pre)), ae, eid, config.max_length, 2))[1]) > 1:
+            ic, sc = pack_bfd_numpy_arrow(cp[0], cp[1], config.max_length, PACK_BATCH_ROWS)
+            schema, nbins = build_packed_hf_arrow_schema(pa.types.is_large_list(ic.type)), len(ic)
+            _write_ipc(apath, pa.Table.from_batches([pa.RecordBatch.from_arrays([ic, sc], schema=schema)], schema=schema))
     if not nbins:
         raise ValueError(f"Every example in the 'train' split was dropped during tokenization ({tot_rows} → 0). Check text_field={config.text_field!r}.")
     logger.info("[tokenizing and packing train] Main (rank 0) completed")
