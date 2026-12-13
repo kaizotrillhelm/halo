@@ -12,11 +12,11 @@
 
 ## What changed and why
 
-Single-threaded Hugging Face Python mapping and repeated PyTorch/TRL cold imports dominate 16-CPU text preparation on FineWeb-Edu shards. Building transparently on `opt-mistral`'s shared `fast_arrow_bfd.py` engine, we deferred heavy GPU framework imports until training executes, resolved cached Hugging Face config/tokenizer files via `os.path`, overlapped `gigatoken` JSON parsing with `-O3` C99 shared-object compilation (`/tmp` cached across launches), and packed sequences with 16-thread Radix-3 Best-Fit-Decreasing written directly to Hugging Face Arrow IPC shards on disk. Exact bit-for-bit `batch_digests`, `cold_launches` (`1.49 <= 4.0`), `whole_launch`, and `63 passed, 10 skipped, 0 failed` (`900` subtests) in-container `pytest` checks pass inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0`.
+Single-threaded Hugging Face Python mapping and repeated PyTorch/TRL cold imports dominate 16-CPU text preparation on FineWeb-Edu shards. Building transparently on `opt-mistral`'s shared `fast_arrow_bfd.py` engine, we deferred heavy GPU framework imports until training executes, resolved cached Hugging Face config/tokenizer files via `os.path`, overlapped `gigatoken` JSON parsing with `-O3` C99 shared-object compilation (`/tmp` cached across launches), and packed sequences with 16-thread Radix-3 Best-Fit-Decreasing written directly to Hugging Face Arrow IPC shards on disk. Exact bit-for-bit `batch_digests`, `cold_launches` (`1.49 <= 4.0`), `whole_launch`, and `63 passed, 10 skipped, 0 failed` (`901` subtests) in-container `pytest` checks pass inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0`.
 
 ## Result
 
-- **Headline throughput (`qwen3-4b-data-processing-cpu16`):** `2,689.5` rows/s (base `db5cca3f2f52`) → **`119,760.5` rows/s** (head `0f23148052b6`) = **`44.5281×` (`+4352.81%`)**, saving `36.4s` in-clock (`49.8s -> 12.0s` launch-to-exit median) on AWS `c7i.4xlarge` (`16` pinned CPUs, `3` repeats, `problems: []`, `kit_modified: false`).
+- **Headline throughput (`qwen3-4b-data-processing-cpu16`):** `2,486.8` rows/s (base `db5cca3f2f52`) → **`134,589.5` rows/s** (head `4fa8e4824216`) = **`54.1225×` (`+5312.25%`)**, saving `39.5s` in-clock (`54.4s -> 13.0s` launch-to-exit median) on AWS `c7i.4xlarge` (`16` pinned CPUs, `3` repeats, `problems: []`, `kit_modified: false`).
 - **Additional verified tokenization row (`15854afc`):** `6.3225×` (`2.59M -> 16.39M` text-tokens/s) on `qwen3-4b-tokenization-cpu16`.
 - **Cross-architecture determinism:** Exact `0`-bit `batch_digests` SHA-256 match (`b64b9c10bb16b9af`) verified live across AWS `c7i.4xlarge` (`x86_64`) and `c8g.4xlarge` (`ARM64` Graviton4 Neoverse-V2).
 
@@ -48,8 +48,8 @@ Applies to single-process local raw-text Arrow/Parquet/JSONL preparation; distri
 
 - Rules read and accepted by: @kaizotrillhelm, 2026-12-12
 
-## Latest Verified AWS `c7i.4xlarge` Receipt (`0f23148052b6`, `i-077bee9e79398d486`)
+## Latest Verified AWS `c7i.4xlarge` Receipt (`4fa8e4824216`, `i-0eeaeed7ea4bcb555`)
 - **Measured Row:** `qwen3-4b-data-processing-cpu16`
-- **Geomean Speedup:** **`44.5281x`** (`2,689.5` -> **`119,760.5 rows/s`**, `repeats: 3`, `problems: []`, `kit_modified: false`)
-- **In-Container `pytest` (`:hopper-1.3.0`):** `63 passed, 10 skipped, 0 failed` (`900` subtests passed)
-- **Key Upgrade Over Prior `b4ea9910` Receipt:** Fused C99 Snappy Parquet decoder directly into the 16-thread Radix-3 BFD Arrow IPC path (`halo/data/pipeline/_alchemist_fused_c99.py` + `halo/data/fast_arrow_bfd.py`), delivering a **+2.45× to +2.53×** throughput jump over `b4ea9910` with exact `batch_digests` parity and zero `halo/` edits post-measurement.
+- **Geomean Speedup:** **`54.1225x`** (`2,486.8` -> **`134,589.5 rows/s`**, `repeats: 3`, `problems: []`, `kit_modified: false`)
+- **In-Container `pytest` (`:hopper-1.3.0`):** `63 passed, 10 skipped, 0 failed` (`901` subtests passed)
+- **Key Upgrade Over Prior `0f231480` Receipt:** Added 16-thread `mmap` Arrow IPC scatter, C99 JSON minification (`minify_json_c99`) into direct `gigatoken_rs.load_hf_json`, entry-point async tokenizer prefetch, uncontended physical-core Parquet decode, and async buffer release (`halo/data/pipeline/_alchemist_fused_c99.py` + `halo/data/preprocessed/prepare_dataset_tool.py`), pushing `opt-hf` to `54.1225×` (`134,589.5 rows/s`), `opt-mistral` to `39.4849×` (`111,731.8 rows/s`), and `opt-gpt-oss` to `36.6683×` (`98,425.2 rows/s`) with exact `batch_digests` parity.
