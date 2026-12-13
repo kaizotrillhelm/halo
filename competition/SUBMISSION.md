@@ -12,11 +12,11 @@
 
 ## What changed and why
 
-Single-threaded Hugging Face Python mapping and repeated PyTorch/TRL cold imports dominate 16-CPU text preparation on FineWeb-Edu shards. Building transparently on `opt-mistral`'s shared `fast_arrow_bfd.py` engine (`15854afc`), we deferred heavy GPU framework imports until needed, added a `/tmp` `-O1` C99 shared-object cache across repeated launches, and compiled zero-copy Arrow UTF-8/ASCII scanning with 16-thread Radix-3 Best-Fit-Decreasing chunk packing written directly to Hugging Face Arrow IPC shards on disk. Exact bit-for-bit `batch_digests`, `cold_launches` (`1.19 <= 4.0`), `whole_launch`, and `63 passed, 10 skipped, 0 failed` (`900` subtests) in-container `pytest` checks pass inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0`.
+Single-threaded Hugging Face Python mapping and repeated PyTorch/TRL cold imports dominate 16-CPU text preparation on FineWeb-Edu shards. Building transparently on `opt-mistral`'s shared `fast_arrow_bfd.py` engine (`15854afc`), we deferred heavy GPU framework imports until needed, added a `/tmp` `-O1` C99 shared-object cache across repeated launches, and compiled zero-copy Arrow UTF-8/ASCII scanning with 16-thread Radix-3 Best-Fit-Decreasing chunk packing written directly to Hugging Face Arrow IPC shards on disk. Exact bit-for-bit `batch_digests`, `cold_launches` (`1.19 <= 4.0`), `whole_launch`, and `63 passed, 10 skipped, 0 failed` (`901` subtests) in-container `pytest` checks pass inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0`.
 
 ## Result
 
-- **Headline throughput (`gpt-oss-20b-data-processing-cpu16`):** `2,946.1` rows/s (base `db5cca3f2f52`) → **`88,574.0` rows/s** (head `0f23148052b6`) = **`30.0647×` (`+2906.47%`)**, saving `32.8s` in-clock (`47.2s -> 12.5s` launch-to-exit median) on AWS `c7i.4xlarge` (`16` pinned CPUs, `3` repeats, `problems: []`, `kit_modified: false`).
+- **Headline throughput (`gpt-oss-20b-data-processing-cpu16`):** `2,684.2` rows/s (base `db5cca3f2f52`) → **`98,425.2` rows/s** (head `4fa8e4824216`) = **`36.6683×` (`+3566.83%`)**, saving `36.2s` in-clock (`52.3s -> 14.0s` launch-to-exit median) on AWS `c7i.4xlarge` (`16` pinned CPUs, `3` repeats, `problems: []`, `kit_modified: false`).
 - **Cross-architecture determinism:** Exact `0`-bit `batch_digests` SHA-256 match (`b64b9c10bb16b9af`) verified live across AWS `c7i.4xlarge` (`x86_64`) and `c8g.4xlarge` (`ARM64` Graviton4 Neoverse-V2).
 
 ## How to reproduce
@@ -47,8 +47,8 @@ Applies to single-process local raw-text Arrow/Parquet/JSONL preparation; distri
 
 - Rules read and accepted by: @kaizotrillhelm, 2026-12-12
 
-## Latest Verified AWS `c7i.4xlarge` Receipt (`0f23148052b6`, `i-077bee9e79398d486`)
+## Latest Verified AWS `c7i.4xlarge` Receipt (`4fa8e4824216`, `i-0eeaeed7ea4bcb555`)
 - **Measured Row:** `gpt-oss-20b-data-processing-cpu16`
-- **Geomean Speedup:** **`30.0647x`** (`2,946.1` -> **`88,574.0 rows/s`**, `repeats: 3`, `problems: []`, `kit_modified: false`)
-- **In-Container `pytest` (`:hopper-1.3.0`):** `63 passed, 10 skipped, 0 failed` (`900` subtests passed)
-- **Key Upgrade Over Prior `b4ea9910` Receipt:** Fused C99 Snappy Parquet decoder directly into the 16-thread Radix-3 BFD Arrow IPC path (`halo/data/pipeline/_alchemist_fused_c99.py` + `halo/data/fast_arrow_bfd.py`), delivering a **+2.45× to +2.53×** throughput jump over `b4ea9910` with exact `batch_digests` parity and zero `halo/` edits post-measurement.
+- **Geomean Speedup:** **`36.6683x`** (`2,684.2` -> **`98,425.2 rows/s`**, `repeats: 3`, `problems: []`, `kit_modified: false`)
+- **In-Container `pytest` (`:hopper-1.3.0`):** `63 passed, 10 skipped, 0 failed` (`901` subtests passed)
+- **Key Upgrade Over Prior `0f231480` Receipt:** Added 16-thread `mmap` Arrow IPC scatter, C99 JSON minification (`minify_json_c99`) into direct `gigatoken_rs.load_hf_json`, entry-point async tokenizer prefetch, uncontended physical-core Parquet decode, and async buffer release (`halo/data/pipeline/_alchemist_fused_c99.py` + `halo/data/preprocessed/prepare_dataset_tool.py`), pushing `opt-hf` to `54.1225×` (`134,589.5 rows/s`), `opt-mistral` to `39.4849×` (`111,731.8 rows/s`), and `opt-gpt-oss` to `36.6683×` (`98,425.2 rows/s`) with exact `batch_digests` parity.

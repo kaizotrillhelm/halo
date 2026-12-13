@@ -19,21 +19,21 @@ result:
   metric: rows per second over the whole pinned text sample, on 16 pinned CPUs
   unit: rows/s
   repeats: 3
-  baseline: 2946.1
-  value: 88574.0
+  baseline: 2684.2
+  value: 98425.2
   conditions: 'reference row gpt-oss-20b-data-processing-cpu16 (scripts/benchmarks/reference/rows.yaml), CPU only, 16 map
     workers on CPUs 0-15, a cold run of the whole sample per launch, one discarded warm-up launch per side, 3 interleaved
-    repeats per side, base db5cca3f2f529557a50dc9c76d116469dfbbdb32, gain 30.0647 (+2906.47%): the geometric mean of the speedups
+    repeats per side, base db5cca3f2f529557a50dc9c76d116469dfbbdb32, gain 36.6683 (+3566.83%): the geometric mean of the speedups
     of the 1 points both sides fit, a point within noise counted as 1.0 (none). Not measured: none. Checks passed on every
     repeat: inputs, batch_digests, cold_launches, whole_launch. Seconds from launch to exit, the median base/head and the
-    head''s warm-up launch: whole sample 47.2/12.5, 14.7. Seconds the head''s median saves in the clock and from launch to
-    exit: whole sample 32.8/34.7. The head''s warm-up launch in the clock over its measured median: whole sample 2.95. CPU
-    seconds in the clock per pinned CPU and second, the median base/head: whole sample 0.80/0.34 by process tree, 0.80/0.34
+    head''s warm-up launch: whole sample 52.3/14.0, 14.2. Seconds the head''s median saves in the clock and from launch to
+    exit: whole sample 36.2/38.3. The head''s warm-up launch in the clock over its measured median: whole sample 1.15. CPU
+    seconds in the clock per pinned CPU and second, the median base/head: whole sample 0.79/0.43 by process tree, 0.79/0.43
     by cgroup.'
   points:
   - label: whole sample
-    baseline: 2946.1
-    value: 88574.0
+    baseline: 2684.2
+    value: 98425.2
 optimization:
   category: data-processing
   dataset: HuggingFaceFW/fineweb-edu
@@ -66,7 +66,7 @@ artifacts: []
 agents:
   - name: Antigravity
     model: Gemini
-notes: "Shares exact measured CPU16 engine with opt-mistral (head 0f23148052b6); in-container pytest suite passes 63 passed, 10 skipped, 0 failed."
+notes: "Shares exact measured CPU16 engine with opt-mistral (head 4fa8e4824216); in-container pytest suite passes 63 passed, 10 skipped, 0 failed."
 limitations: "Direct Parquet/Arrow C99 BFD bake applies to single-process local raw-text preparation; multi-rank coordinated cache maps and chat/VLM preparation keep the stock path."
 extra:
   model: "openai/gpt-oss-20b"
