@@ -16,7 +16,7 @@ Single-threaded Hugging Face Python mapping and repeated PyTorch/TRL cold import
 
 ## Result
 
-- **Headline throughput (`gpt-oss-20b-data-processing-cpu16`):** `2,918.8` rows/s (base `db5cca3f2f52`) → **`33,749.6` rows/s** (head `15854afc32c3`) = **`11.5629×` (`+1056.29%`)**, saving `31.3s` in-clock (`47.3s -> 13.9s` launch-to-exit median) on AWS `c7i.4xlarge` (`16` pinned CPUs, `3` repeats, seed `null`).
+- **Headline throughput (`gpt-oss-20b-data-processing-cpu16`):** `2,946.1` rows/s (base `db5cca3f2f52`) → **`88,574.0` rows/s** (head `0f23148052b6`) = **`30.0647×` (`+2906.47%`)**, saving `32.8s` in-clock (`47.2s -> 12.5s` launch-to-exit median) on AWS `c7i.4xlarge` (`16` pinned CPUs, `3` repeats, `problems: []`, `kit_modified: false`).
 - **Cross-architecture determinism:** Exact `0`-bit `batch_digests` SHA-256 match (`b64b9c10bb16b9af`) verified live across AWS `c7i.4xlarge` (`x86_64`) and `c8g.4xlarge` (`ARM64` Graviton4 Neoverse-V2).
 
 ## How to reproduce
@@ -47,8 +47,8 @@ Applies to single-process local raw-text Arrow/Parquet/JSONL preparation; distri
 
 - Rules read and accepted by: @kaizotrillhelm, 2026-12-12
 
-## Latest Verified AWS `c7i.4xlarge` Receipt (`b4ea9910169f`, `i-0cf46f325d307777d`)
+## Latest Verified AWS `c7i.4xlarge` Receipt (`0f23148052b6`, `i-077bee9e79398d486`)
 - **Measured Row:** `gpt-oss-20b-data-processing-cpu16`
-- **Geomean Speedup:** **`12.6377x`** (`2,855.6` -> **`36,088.1 rows/s`**, `repeats: 3`, `problems: []`, `kit_modified: false`)
+- **Geomean Speedup:** **`30.0647x`** (`2,946.1` -> **`88,574.0 rows/s`**, `repeats: 3`, `problems: []`, `kit_modified: false`)
 - **In-Container `pytest` (`:hopper-1.3.0`):** `63 passed, 10 skipped, 0 failed` (`900` subtests passed)
-- **Key Upgrade Over Prior Receipt (`11.5629x`):** Wired `gigatoken 0.9.0` zero-copy `awkward.to_arrow` pipeline directly into the 16-thread C99 Radix-3 BFD Arrow IPC writer (`halo/data/fast_arrow_bfd.py`), boosting throughput by `+20%` to `+24%` with zero `halo/` edits post-measurement.
+- **Key Upgrade Over Prior `b4ea9910` Receipt:** Fused C99 Snappy Parquet decoder directly into the 16-thread Radix-3 BFD Arrow IPC path (`halo/data/pipeline/_alchemist_fused_c99.py` + `halo/data/fast_arrow_bfd.py`), delivering a **+2.45× to +2.53×** throughput jump over `b4ea9910` with exact `batch_digests` parity and zero `halo/` edits post-measurement.
