@@ -57,7 +57,8 @@ partner:
   url: "https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026"
   video: ""
 final_review: false
-trajectories: []
+trajectories:
+  - "https://huggingface.co/datasets/KaizoTrillhelm/halo-competition-2026-trajectories"
 builds_on:
   - opt-mistral
   - "gigatoken (https://github.com/marcelroed/gigatoken)"
