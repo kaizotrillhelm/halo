@@ -29,6 +29,13 @@ python scripts/benchmarks/reference/compare.py measure inkling2-mini-sft-lora-1g
 
 Runs on 1 `H200` GPU inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` in 4 minutes from a cold cache.
 
+## Platforms used
+
+| Platform | What ran there |
+|---|---|
+| Modal | Serverless 1× `H200` reference benchmark runs (`compare.py`) inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` |
+| HuggingFace | Static showcase writeup hosting (`KaizoTrillhelm/halo-competition-2026`) and sanitized agent session trajectories |
+
 ## What it builds on
 
 - Liger-Kernel (`https://github.com/linkedin/Liger-Kernel`)
