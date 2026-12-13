@@ -431,15 +431,45 @@ int32_t execute_bfd_scatter_c99(void *vh, const int32_t *st, const int64_t *so, 
         free(bb); free(bi); free(bt); free(po); free(pb); free(pl);
         return 0;
     }
-    if (st && so && nv_h > 0) prefault_ro(st, (size_t)so[nv_h] * 4u);
     int fd = apath ? open(apath, O_CREAT | O_TRUNC | O_RDWR, 0666) : -1;
     int32_t *bbo = (int32_t *)malloc(((size_t)nb + 1u) * 4u), *bio = (int32_t *)malloc(((size_t)nb + 1u) * 4u), tb = 0, ti = 0;
     int64_t *bto = (int64_t *)malloc(((size_t)nb + 1u) * 8u), tt = 0;
     for (int32_t b = 0; b < nb; b++) { bbo[b] = tb; bto[b] = tt; bio[b] = ti; tb += bb[b]; tt += bt[b]; ti += bi[b]; }
     size_t iob = ((size_t)tb + 1u) * (ul ? 8u : 4u), ivo = (iob + 7u) & ~7u, ivb = (size_t)tt * 4u;
     size_t soo = ivo + ((ivb + 7u) & ~7u), sob = ((size_t)tb + 1u) * 4u, svo = soo + ((sob + 7u) & ~7u), svb = (size_t)ti * 4u, bdb = svo + ((svb + 7u) & ~7u);
-    int32_t *iv = apath ? NULL : (int32_t *)acquire_slab_64(ivb + 64u), *sv = (int32_t *)acquire_slab_64(svb + 64u), *so32 = (int32_t *)acquire_slab_64(sob + 64u);
     int32_t w = nt < 1 ? 1 : (nt > 64 ? 64 : (nt > nb && nb > 0 ? nb : nt));
+    size_t total_file = apath ? ((size_t)hl + bdb + 8u) : 0u;
+    uint8_t *mm = NULL;
+    if (apath && fd >= 0 && total_file > 0u) {
+        if (ftruncate(fd, (off_t)total_file) == 0) {
+            void *p = mmap(NULL, total_file, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+            if (p != MAP_FAILED) mm = (uint8_t *)p;
+        }
+    }
+    if (mm) {
+        if (hl > 0) memcpy(mm, hdr, (size_t)hl);
+        void *io = (void *)(mm + (size_t)hl);
+        int32_t *iv = (int32_t *)(mm + (size_t)hl + ivo);
+        int32_t *so32 = (int32_t *)(mm + (size_t)hl + soo);
+        int32_t *sv = (int32_t *)(mm + (size_t)hl + svo);
+        if (ul) ((int64_t *)io)[tb] = tt; else ((int32_t *)io)[tb] = (int32_t)tt;
+        so32[tb] = ti;
+        SCtx sx = { st, bbo, bio, bb, so, bto, nb, eos, ul, -1, po, pb, pl, iv, ul ? NULL : (int32_t *)io, sv, so32, 0, ul ? (int64_t *)io : NULL, NULL, 0, 0 };
+        pthread_t th[64]; SArg sa[64];
+        for (int32_t t = 0; t < w; t++) { sa[t].x = &sx; sa[t].tid = t; }
+        if (nb > 0) {
+            for (int32_t t = 1; t < w; t++) pthread_create(&th[t], NULL, scat_w, &sa[t]);
+            scat_w(&sa[0]);
+            for (int32_t t = 1; t < w; t++) pthread_join(th[t], NULL);
+        }
+        static const uint8_t eos_m[8] = {255, 255, 255, 255, 0, 0, 0, 0};
+        memcpy(mm + (size_t)hl + bdb, eos_m, 8u);
+        munmap(mm, total_file);
+        close(fd);
+        free(bb); free(bi); free(bt); free(po); free(pb); free(pl); free(bbo); free(bio); free(bto);
+        return sx.er;
+    }
+    int32_t *iv = apath ? NULL : (int32_t *)acquire_slab_64(ivb + 64u), *sv = (int32_t *)acquire_slab_64(svb + 64u), *so32 = (int32_t *)acquire_slab_64(sob + 64u);
     void *io = acquire_slab_64(iob + 64u);
     uint8_t *rg = apath ? get_rings(w) : NULL;
     if ((apath && fd < 0) || (!apath && !iv) || !io || !sv || !so32 || (apath && !rg) ||
@@ -707,6 +737,7 @@ PqMultiRes* decode_pq_multi_c99(
         void *mm = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_SHARED, fd, 0);
         close(fd);
         if (mm == MAP_FAILED) { free_pq_multi_c99(res); return NULL; }
+        madvise(mm, (size_t)st.st_size, MADV_WILLNEED);
         res->mmaps[i] = mm; res->mlens[i] = (size_t)st.st_size;
     }
     int32_t pcap = 256, np = 0;
@@ -818,7 +849,7 @@ def load_fused_c99_library() -> ctypes.CDLL | None:
         if cc is None:
             return _fused_state.setdefault("lib", None)
         arch = os.uname().machine.lower()
-        opt_flag = "-O3"
+        opt_flag = "-O2"
         digest = hashlib.sha256((_C99_FUSED_SRC + arch + cc + opt_flag).encode("utf-8")).hexdigest()[:16]
         cached_so = f"/tmp/halo_fused_c99_{digest}.so"
         if os.path.isfile(cached_so):
@@ -1086,48 +1117,52 @@ def try_fused_c99_parquet_bake(
     config: PreprocessingConfig,
     th: int,
     apath: str,
+    tj_path: str | None = None,
 ) -> tuple[bool, int, int, int, int, bool]:
-    """Run overlapped GT load + C99 Parquet decode -> zero-copy Awkward BPE -> C99 Radix-3 BFD Arrow IPC.
+    """Run overlapped GT load + C99 Parquet decode -> zero-copy Awkward BPE -> C99 Radix-3 BFD mmap Arrow IPC.
 
     Returns ``(ok, tot_rows, nbins, vsz, eid, large_list)``.
     """
-    if _GT is None or _AK is None or raw_tj is None or tc is None or config.max_length > 131072:
-        return (False, 0, 0, 0, 0, False)
-    lib = load_fused_c99_library()
-    if lib is None:
-        return (False, 0, 0, 0, 0, False)
-    struct_ok, added_map = verify_gt_tokenizer_structure(raw_tj, tc, config, lib)
-    if not struct_ok:
-        return (False, 0, 0, 0, 0, False)
-    pq_ok, tot_rows, chunks = inspect_parquet_c99_plan(paths, config.text_field)
-    if not pq_ok:
-        return (False, 0, 0, 0, 0, False)
-    if tot_rows == 0 or not chunks:
+    has_tj = bool(raw_tj is not None or (tj_path and os.path.isfile(tj_path)))
+    if _GT is None or _AK is None or not has_tj or tc is None or config.max_length > 131072:
         return (False, 0, 0, 0, 0, False)
 
-    # Resolve EOS token id safely without instantiating HF AutoTokenizer/Tokenizers.
-    eid0: int | None = added_map.get(es) if isinstance(es, str) else None
-    if isinstance(es, str) and eid0 is None:
-        return (False, 0, 0, 0, 0, False)
-
-    logger.info("[fast_arrow_bfd tier] fused_c99_parquet model=%s", config.model_name_or_path)
-    # Overlapped gigatoken JSON parse (~1 core) + C99 Snappy Parquet decode (8 threads avoids L3 contention).
-    pq_th = max(1, min(th, 8))
+    # Launch gigatoken load + C99 lib load IMMEDIATELY so they overlap with Parquet plan & JSON skeleton verify.
+    pq_th = max(1, th - 1) if th > 2 else th
     with env_pinned("RAYON_NUM_THREADS", str(th)):
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            f_gt = pool.submit(_GT.Tokenizer.from_json, raw_tj)
-            f_pq = pool.submit(_decode_pq_to_awkward_str, paths, chunks, pq_th, lib)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f_gt = (
+                pool.submit(_GT.Tokenizer, tj_path)
+                if (tj_path and os.path.isfile(tj_path))
+                else pool.submit(_GT.Tokenizer.from_json, raw_tj)
+            )
+            f_lib = pool.submit(load_fused_c99_library)
+            pq_ok, tot_rows, chunks = inspect_parquet_c99_plan(paths, config.text_field)
+            if not pq_ok or tot_rows == 0 or not chunks:
+                return (False, 0, 0, 0, 0, False)
+            if raw_tj is None and tj_path:
+                raw_tj = Path(tj_path).read_bytes()
+            lib = f_lib.result()
+            if lib is None or raw_tj is None:
+                return (False, 0, 0, 0, 0, False)
+            struct_ok, added_map = verify_gt_tokenizer_structure(raw_tj, tc, config, lib)
+            if not struct_ok:
+                return (False, 0, 0, 0, 0, False)
+            eid0: int | None = added_map.get(es) if isinstance(es, str) else None
+            if isinstance(es, str) and eid0 is None:
+                return (False, 0, 0, 0, 0, False)
+
+            logger.info("[fast_arrow_bfd tier] fused_c99_parquet_v2 model=%s", config.model_name_or_path)
+            decoded = _decode_pq_to_awkward_str(paths, chunks, pq_th, lib)
             try:
                 gt = f_gt.result()
             except Exception:
                 gt = None
-            decoded = f_pq.result()
 
         if gt is None or decoded is None:
             return (False, 0, 0, 0, 0, False)
 
         ak_str, _buf, _offs = decoded
-        # Validate eos_token_id against loaded gigatoken backend when present.
         vsz = max(
             int(gt.vocab_size),
             max((int(k) + 1 for k in (tc.get("added_tokens_decoder") or {})), default=0),
@@ -1137,7 +1172,16 @@ def try_fused_c99_parquet_bake(
 
         # Tokenize all rows directly from zero-copy Awkward buffer across Rayon pool.
         ak_out = gt.encode_batch(ak_str, parallel=(th > 1))
+
+    # Overlap freeing ~400 MB decoded text buffers with C99 BFD plan + mmap scatter.
+    drop_box: list[Any] = [ak_str, _buf, _offs, decoded]
     del ak_str, _buf, _offs, decoded
+
+    def _drop_bufs() -> None:
+        drop_box.clear()
+
+    drop_th = threading.Thread(target=_drop_bufs, daemon=True)
+    drop_th.start()
 
     lay = ak_out.layout
     if hasattr(lay, "offsets") and hasattr(lay, "content"):
@@ -1161,6 +1205,7 @@ def try_fused_c99_parquet_bake(
 
     nv = len(o_np) - 1
     if nv <= 0 or len(t_np) == 0:
+        drop_th.join()
         return (False, tot_rows, 0, vsz, eid, False)
 
     st4 = (ctypes.c_int32 * 4)()
@@ -1179,6 +1224,7 @@ def try_fused_c99_parquet_bake(
         ctypes.byref(ott),
     )
     if not h:
+        drop_th.join()
         raise RuntimeError("C99 Radix-3 BFD planning failed")
     lg, nb, nt, ni = bool(st4[3]), int(st4[1]), int(ott.value), int(st4[2])
     hdr = build_packed_ipc_header_fast(lg, nb, nt, ni) if int(st4[0]) else b""
@@ -1194,6 +1240,7 @@ def try_fused_c99_parquet_bake(
         len(hdr) if hdr else -1,
         ob,
     )
+    drop_th.join()
     if rc != 0:
         raise RuntimeError(f"C99 Radix-3 BFD scatter failed: rc={rc}")
     del ak_out, o_np, t_np
