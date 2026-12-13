@@ -29,6 +29,13 @@ python scripts/benchmarks/reference/compare.py measure gemma4-26b-a4b-sft-ep2 --
 
 Needs 2 NVIDIA H200 GPUs inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0`.
 
+## Platforms used
+
+| Platform | What ran there |
+|---|---|
+| Modal | Serverless 2× `H200` reference benchmark runs (`compare.py`) inside `public.ecr.aws/whitecircle/halo:hopper-1.3.0` |
+| HuggingFace | Static showcase writeup hosting (`KaizoTrillhelm/halo-competition-2026`) and sanitized agent session trajectories |
+
 ## What it builds on
 
 - Liger-Kernel (`https://github.com/linkedin/Liger-Kernel`)

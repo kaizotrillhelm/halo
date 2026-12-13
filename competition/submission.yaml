@@ -90,10 +90,11 @@ partner:
   url: ''
   video: ''
 final_review: false
-trajectories: []
+trajectories:
+  - "https://huggingface.co/datasets/KaizoTrillhelm/halo-competition-2026-trajectories"
 builds_on:
 - Liger-Kernel (https://github.com/linkedin/Liger-Kernel)
-writeup: ''
+writeup: "https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026"
 artifacts: []
 agents:
 - name: Antigravity
