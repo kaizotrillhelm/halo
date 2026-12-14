@@ -54,9 +54,9 @@ partner:
   used: >-
     Amazon EC2 c7i.4xlarge (us-east-2, On-Demand) running reference benchmarks inside public.ecr.aws/whitecircle/halo:hopper-1.3.0
     with IMDSv2 and S3 Gateway VPCE; Lovable interactive verification studio mirrored to HuggingFace Spaces.
-  url: "https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026"
+  url: "https://halo-aws-cockpit.lovable.app/"
   video: ""
-final_review: false
+final_review: true
 trajectories:
   - "https://huggingface.co/datasets/KaizoTrillhelm/halo-competition-2026-trajectories"
 builds_on:
