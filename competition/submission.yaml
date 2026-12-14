@@ -62,15 +62,15 @@ finetune:
   eval_command: python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-gpt-oss-austere-v1 --eval-file
     KaizoTrillhelm/halo-austere-eval-fresh-v1 --seeds 42,43,44 --max-new-tokens 1024
   eval_data: https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1
-  post: ''
+  post: "https://x.com/kaizotrillhelm/status/2132277647405404412"
 partner:
   used: White Circle multi-turn policy scoring, atomic Dr. GRPO quality checklists, and BaxBench OWASP security
     gates; Baseten BasetenSandbox two-unit C99 verification and scale-to-zero Model API rollout serving; Nebius
     Token Factory permissive open-weight curriculum synthesis and multi-teacher binary rubric audits; Lovable client-side
     verification workbench mirrored with Hugging Face Spaces.
-  url: https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026
+  url: "https://halo-aws-cockpit.lovable.app/"
   video: ''
-final_review: false
+final_review: true
 trajectories:
 - https://huggingface.co/datasets/KaizoTrillhelm/halo-competition-2026-trajectories
 builds_on:
