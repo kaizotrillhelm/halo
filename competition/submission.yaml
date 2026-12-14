@@ -64,15 +64,15 @@ finetune:
   eval_command: python competition/eval_austere_suite.py --model KaizoTrillhelm/halo-ft-hf-austere-v2 --fresh-seed
     20261211 --fresh-count 120 --seeds 42,43,44
   eval_data: https://huggingface.co/datasets/KaizoTrillhelm/halo-austere-eval-fresh-v1
-  post: ''
+  post: "https://x.com/kaizotrillhelm/status/2132277647405404412"
 partner:
   used: 'OpenRouter zero-retention (data_collection: deny) verbatim-quote veto verification and position-swapped
     evaluation; Firecrawl technical and statutory documentation scraping into SHA-256 Merkle byte-span offline citation
     shelves; Baseten BasetenSandbox two-unit C99 verification and scale-to-zero Model API rollout serving; Lovable
     client-side verification workbench mirrored with Hugging Face Spaces.'
-  url: https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026
+  url: "https://halo-aws-cockpit.lovable.app/"
   video: ''
-final_review: false
+final_review: true
 trajectories:
 - https://huggingface.co/datasets/KaizoTrillhelm/halo-competition-2026-trajectories
 builds_on:
