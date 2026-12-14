@@ -98,9 +98,9 @@ finetune:
   post: ''
 partner:
   used: ''
-  url: ''
+  url: "https://halo-aws-cockpit.lovable.app/"
   video: ''
-final_review: false
+final_review: true
 trajectories:
 - https://huggingface.co/datasets/KaizoTrillhelm/halo-competition-2026-trajectories
 builds_on:
