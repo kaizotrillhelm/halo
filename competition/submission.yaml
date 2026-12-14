@@ -101,9 +101,9 @@ finetune:
 partner:
   used: Modal serverless H200 workers running Halo reference benchmarks inside public.ecr.aws/whitecircle/halo:hopper-1.3.0;
     Lovable interactive 3-mode verification and kernel telemetry studio mirrored to HuggingFace Spaces.
-  url: https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026
+  url: "https://halo-aws-cockpit.lovable.app/"
   video: ''
-final_review: false
+final_review: true
 trajectories:
 - https://huggingface.co/datasets/KaizoTrillhelm/halo-competition-2026-trajectories
 builds_on:
