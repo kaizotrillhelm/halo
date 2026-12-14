@@ -57,9 +57,9 @@ partner:
     running official benchmarks inside public.ecr.aws/whitecircle/halo:hopper-1.3.0 with IMDSv2 HopLimit=2, S3 Gateway VPCE
     (vpce-035038ca2a1c35ac5), and cross-architecture 0-bit digest parity (SHA-256 b64b9c10bb16b9af); Lovable interactive
     verification workbench mirrored on Hugging Face Spaces.
-  url: "https://huggingface.co/spaces/KaizoTrillhelm/halo-competition-2026"
+  url: "https://halo-aws-cockpit.lovable.app/"
   video: ""
-final_review: false
+final_review: true
 trajectories:
   - "https://huggingface.co/datasets/KaizoTrillhelm/halo-competition-2026-trajectories"
 builds_on:
